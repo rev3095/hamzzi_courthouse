@@ -64,6 +64,15 @@ body {
   body {
     padding-bottom: calc(57px + env(safe-area-inset-bottom));
   }
+  /* 리뉴얼 화면(베타)에는 탭바가 없다 */
+  html[data-ux="renewal"] body {
+    padding-bottom: 0;
+  }
+}
+
+/* 화면 방식(lib/client/ux.ts): 리뉴얼을 고른 사람에게 하이드레이션 전 '기존' 화면이 잠깐 보이지 않게 */
+html[data-ux="renewal"] [data-ux-only="classic"] {
+  display: none !important;
 }
 
 /* 키보드 포커스 링 (브랜드 가이드 접근성: 키보드로 모든 버튼·링크를 고를 수 있게) */
