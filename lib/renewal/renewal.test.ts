@@ -287,12 +287,12 @@ describe("문서 편집기 (editor)", () => {
     }
   });
 
-  test("F-007 주민등록번호·생년월일 빈칸은 어느 서식에도 싣지 않는다", () => {
+  test("F-007 주민등록번호·생년월일·본인 입금 계좌 빈칸은 어느 서식에도 싣지 않는다", () => {
     let removed = 0;
     for (const kind of DOCUMENT_KINDS) {
       const doc = loadTemplate(kind);
       const text = doc.blocks.map((b) => b.text).join(" ");
-      expect(text).not.toMatch(/주민등록번호|생년월일/);
+      expect(text).not.toMatch(/주민등록번호|생년월일|입금은행|예금주/);
       if (doc.idBlankRemoved) removed += 1;
     }
     expect(removed).toBeGreaterThan(0);
