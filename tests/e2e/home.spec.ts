@@ -254,3 +254,15 @@ test("9.2 내 기록 지우기: 확인 후 삭제, 이 탭의 질문 문장도 �
   expect(calls.deleted).toBe(1);
   expect(await page.evaluate(() => sessionStorage.getItem("hz:q:x"))).toBeNull();
 });
+
+test("공개 전 점검: 모든 응답에 기본 보안 헤더가 붙는다 (틀 안에 넣기 금지·종류 추측 금지)", async ({
+  request,
+}) => {
+  for (const path of ["/", "/admin", "/api/v1/health"]) {
+    const h = (await request.get(path)).headers();
+    expect(h["x-frame-options"]).toBe("DENY");
+    expect(h["content-security-policy"]).toContain("frame-ancestors 'none'");
+    expect(h["x-content-type-options"]).toBe("nosniff");
+    expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  }
+});
