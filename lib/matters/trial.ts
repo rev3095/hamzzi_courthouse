@@ -11,7 +11,12 @@ import { ApiError } from "@/lib/api/errors";
 import type { RequestScope } from "@/lib/api/route";
 import { MATTER_TRIAL_RATE, assertRateLimit } from "@/lib/auth/rate-limit";
 import { assertQuestionAllowed, rejectOffTopic } from "@/lib/inquiries/abuse-guard";
-import { assertAnonQuota, countsAnonQuota, type Owner } from "@/lib/inquiries/policy";
+import {
+  assertAnonQuota,
+  assertConsumed,
+  countsAnonQuota,
+  type Owner,
+} from "@/lib/inquiries/policy";
 import {
   assertAnonIpAvailable,
   consumeAnonQuestion,
@@ -50,8 +55,13 @@ export async function matterCaller(
 }
 
 /** 체험에서 직접 적은 글의 남용 검사 — 가린 문장으로 판별한다 (절대 규칙 9 ①②) */
-export async function assertTrialTextAllowed(text: string, owner: AnonOwner, headers: Headers) {
-  await assertQuestionAllowed(scanInput(text).maskedText, owner, headers);
+export async function assertTrialTextAllowed(
+  text: string,
+  owner: AnonOwner,
+  headers: Headers,
+  opts: { repetition?: boolean } = {},
+) {
+  await assertQuestionAllowed(scanInput(text).maskedText, owner, headers, opts);
 }
 
 /** 같은 네트워크 하루 체험 횟수 — 본문 검증·남용 검사를 지난 요청만 센다 (모델 호출 직전에 부른다) */
@@ -59,9 +69,12 @@ export async function hitTrialRate(owner: AnonOwner, headers: Headers) {
   if (!owner.admin) await assertRateLimit(MATTER_TRIAL_RATE, headers);
 }
 
-/** 체험 쟁점 정리가 끝난 뒤 하루 질문 횟수 1회를 쓴다 (절대 규칙 7). 이미 답한 뒤라 결과가 한도 초과여도 오류로 바꾸지 않는다 */
+/**
+ * 체험 쟁점 정리가 끝난 뒤 하루 질문 횟수 1회를 쓴다 (절대 규칙 7). 동시에 보낸 요청이 앞의 검사를 함께 지나
+ * 차감에서 한도를 넘으면 결과를 내보내지 않고 한도 오류로 바꾼다 — analyze가 결과 저장과 차감을 한 번에 하는 것과 같은 기준
+ */
 export async function consumeTrialQuestion(owner: AnonOwner, headers: Headers) {
-  if (countsAnonQuota(owner)) await consumeAnonQuestion(owner.anonSessionId, headers);
+  if (countsAnonQuota(owner)) assertConsumed(await consumeAnonQuestion(owner.anonSessionId, headers));
 }
 
 /** 체험에서 모델이 법률 무관으로 본 글 — 경고를 하나 세고 거절한다 (절대 규칙 9 ③) */

@@ -20,10 +20,15 @@ export function abuseError(reason: AbuseReason | "model"): ApiError {
 }
 
 /** ①② — 질문을 받기 전(POST /inquiries)과 분석 직전(analyze)에 가린 문장으로 부른다. 지시문 바꾸기 거절만 경고로 센다 */
-export async function assertQuestionAllowed(text: string, owner: Owner, headers: Headers) {
+export async function assertQuestionAllowed(
+  text: string,
+  owner: Owner,
+  headers: Headers,
+  opts: { repetition?: boolean } = {},
+) {
   if (owner.admin) return;
   await assertNotAbuseBlocked(headers, userIdOf(owner));
-  const verdict = screenQuestion(text);
+  const verdict = screenQuestion(text, opts);
   if (verdict.ok) return;
   if (countsAsStrike(verdict.reason)) await recordAbuseStrike(headers, userIdOf(owner));
   throw abuseError(verdict.reason);

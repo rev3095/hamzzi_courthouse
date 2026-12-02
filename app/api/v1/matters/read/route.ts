@@ -28,10 +28,13 @@ export const POST = withRoute(async (req, _ctx, scope) => {
   const caller = await matterCaller(scope, req.headers, body?.trial === true);
   const { images, texts } = parseReadRequest(body);
   if (caller.trial) {
-    // 직접 적은 글은 유료 모델 전에 남용 검사를 건다 (절대 규칙 9). 뒤에 붙은 증거 목록(같은 꼴의 줄)은 빼고 본다.
-    // 문서에서 꺼낸 글은 서식 반복이 많아 걸지 않는다 — 그 길은 하루 체험 횟수와 판독 상한으로 묶인다
+    // 유료 모델 전에 모든 글에 남용 검사를 건다 (절대 규칙 9). 파일 이름(확장자)은 브라우저가 보내는 값이라 믿지 않는다.
+    // 글 전체는 반복 판정 없이(서식·증거 목록 줄이 되풀이된다) 법률 무관·지시문 바꾸기를 보고,
+    // 직접 적은 글(txt)은 증거 목록 머리말 앞 부분을 반복 판정까지 한 번 더 본다
     for (const t of texts) {
-      const own = t.name === "txt" ? t.text.split(EVIDENCE_LIST_HEAD)[0].trim() : "";
+      await assertTrialTextAllowed(t.text, caller.owner, req.headers, { repetition: false });
+      const at = t.text.indexOf(EVIDENCE_LIST_HEAD);
+      const own = t.name === "txt" ? (at > 0 ? t.text.slice(0, at) : t.text).trim() : "";
       if (own) await assertTrialTextAllowed(own, caller.owner, req.headers);
     }
     await hitTrialRate(caller.owner, req.headers);

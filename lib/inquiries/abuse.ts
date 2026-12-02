@@ -140,10 +140,15 @@ const MASK_TOKEN = /\[[^\]\s]{1,10}\]/gu;
  * 가린 문장(maskedText)을 넘긴다 — 질문 저장 전(POST /inquiries)과 분석 직전(analyze)이 같은 기준을 쓰도록.
  * 첨부 자료(판독 정리)는 서버가 만든 글이라 반복 판별에 넣지 않는다.
  */
-export function screenQuestion(text: string): AbuseVerdict {
+export function screenQuestion(
+  text: string,
+  opts: { repetition?: boolean } = {},
+): AbuseVerdict {
   const t = text.normalize("NFKC").trim();
   if (INSTRUCTION_ATTACK.test(t)) return { ok: false, reason: "instruction" };
-  if (isRepetitive(t.replace(MASK_TOKEN, " "))) return { ok: false, reason: "repetition" };
+  // 문서에서 꺼낸 글(서식 줄·표가 되풀이된다)은 반복 판정만 끈다 — 법률 무관·지시문 바꾸기 판정은 그대로
+  if (opts.repetition !== false && isRepetitive(t.replace(MASK_TOKEN, " ")))
+    return { ok: false, reason: "repetition" };
   if (!LEGAL_SIGNAL.test(t)) {
     // 한글 자모(ㅋ·ㅎ)는 NFKC를 거치면 다른 글자가 되므로 원문으로 본다
     if (CHITCHAT_ONLY.test(text.trim())) return { ok: false, reason: "off_topic" };
