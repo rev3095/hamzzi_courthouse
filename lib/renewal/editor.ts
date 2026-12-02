@@ -18,10 +18,13 @@ const withIds = (blocks: readonly Block[]): EditorBlock[] =>
 /**
  * 편집기는 문서의 줄을 화면에서 바로 고치므로 공식 서식의 주민등록번호·생년월일 빈칸을 싣지 않는다
  * (사용자 결정 2026-12-03, F-007 — 이 번호는 받지 않는다). 낼 때 종이에 직접 적도록 화면이 안내한다.
+ * 본인 입금 계좌를 적는 줄(입금은행·예금주·계좌번호)도 줄째 뺀다 — 필요하면 사용자가 줄을 더해 직접 적는다.
+ * 고소장의 상대방 계좌 줄은 본인 정보가 아니라 사건 내용이어서 그대로 둔다.
  */
+const ACCOUNT_LINE = /입금은행:.*계좌번호:/;
 const ID_BLANK = /\s*\((?:주민등록번호|생년월일):[\s-]*\)/g;
 export const ID_BLANK_NOTICE =
-  "주민등록번호·생년월일 칸은 뺐어요. 햄찌법원은 이 번호를 받지 않으니, 필요한 서류에는 내기 전에 직접 적어 주세요.";
+  "주민등록번호·생년월일·입금 계좌 칸은 뺐어요. 햄찌법원은 이 정보를 받지 않으니, 필요한 서류에는 내기 전에 직접 적어 주세요. 꼭 넣어야 하면 줄 더하기로 직접 적을 수 있어요.";
 
 /** 정리된 사실관계를 문서에 넣을 글로: 시간순, 한 줄에 한 가지 */
 export function factsText(data: MatterData, maxChars = 2_800): string {
@@ -80,7 +83,9 @@ export function loadTemplate(
   }
   const filled = fillBlocks(kind, values);
   let idBlankRemoved = false;
-  const blocks = filled.blocks.map((b) => {
+  const kept = filled.blocks.filter((b) => !ACCOUNT_LINE.test(b.text));
+  if (kept.length !== filled.blocks.length) idBlankRemoved = true;
+  const blocks = kept.map((b) => {
     // 값이 없는 칸이 "undefined"로 찍히지 않게
     const text = b.text.replace(/undefined/g, "");
     const cleaned = text.replace(ID_BLANK, "");
