@@ -24,13 +24,15 @@ export async function assertQuestionAllowed(
   text: string,
   owner: Owner,
   headers: Headers,
-  opts: { repetition?: boolean } = {},
+  opts: { document?: boolean } = {},
 ) {
   if (owner.admin) return;
   await assertNotAbuseBlocked(headers, userIdOf(owner));
   const verdict = screenQuestion(text, opts);
   if (verdict.ok) return;
-  if (countsAsStrike(verdict.reason)) await recordAbuseStrike(headers, userIdOf(owner));
+  // 문서에서 꺼낸 글의 거절은 경고로 세지 않는다 — 올린 서류의 문구 때문에 상담 전체가 막히지 않게
+  if (!opts.document && countsAsStrike(verdict.reason))
+    await recordAbuseStrike(headers, userIdOf(owner));
   throw abuseError(verdict.reason);
 }
 

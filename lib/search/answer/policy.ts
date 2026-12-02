@@ -369,7 +369,16 @@ export function readStoredAnswer(v: unknown): SearchAnswer | null {
   );
   if (written.summary.length === 0) return null;
   const kept = new Set(written.conditions.map((c) => c.text));
-  return { ...a, ...written, conditions: a.conditions.filter((c) => kept.has(c.text)) };
+  const line = (v: unknown, chars: number) =>
+    typeof v === "string" && v && !bareLineDrop(v, chars) ? v : "";
+  return {
+    ...a,
+    ...written,
+    conditions: a.conditions.filter((c) => kept.has(c.text)),
+    // 모델이 쓴 한 줄(분야·이해한 뜻)도 다시 본다
+    field: line(a.field, L.field),
+    intent: line(a.intent, L.intent),
+  };
 }
 
 /** 저장해 둔 답의 목록(법령·판례)을 새로 찾아 덧붙일 때가 됐는지 — 모델은 다시 부르지 않는다 */

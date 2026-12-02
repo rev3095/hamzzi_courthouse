@@ -127,13 +127,13 @@ describe("F-016 리뉴얼 비로그인 체험: POST /matters/read", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(inq.assertAnonIpAvailable).toHaveBeenCalled();
     expect(rate.assertRateLimit).toHaveBeenCalledWith(MATTER_TRIAL_RATE, expect.anything());
-    // 모든 글에 남용 검사를 건다 — 글 전체는 반복 판정 없이, 직접 적은 사연은 증거 목록 앞을 반복 판정까지
+    // 모든 글에 남용 검사를 건다 — 글 전체는 문서 기준으로, 직접 적은 사연은 증거 목록 앞을 질문 기준으로
     // (파일 이름은 브라우저가 보내는 값이라 확장자로 검사를 건너뛰지 않는다). 검사에는 가린 글만 간다
     const checks = guard.assertQuestionAllowed.mock.calls.map((c) => [c[0], c[3]]);
     expect(checks).toHaveLength(3);
-    expect(checks[0]).toEqual([READ_BODY.texts[0].text, { repetition: false }]);
+    expect(checks[0]).toEqual([READ_BODY.texts[0].text, { document: true }]);
     expect(checks[1]).toEqual(["빌려준 돈을 돌려받지 못했습니다.", {}]);
-    expect(checks[2][1]).toEqual({ repetition: false });
+    expect(checks[2][1]).toEqual({ document: true });
     expect(String(checks[2][0])).toContain("소 장");
     expect(String(checks[2][0])).not.toContain("김가상");
     // 읽기는 하루 질문 횟수를 차감하지 않는다 (차감은 쟁점 정리에서)

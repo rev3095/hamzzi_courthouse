@@ -59,7 +59,7 @@ export async function assertTrialTextAllowed(
   text: string,
   owner: AnonOwner,
   headers: Headers,
-  opts: { repetition?: boolean } = {},
+  opts: { document?: boolean } = {},
 ) {
   await assertQuestionAllowed(scanInput(text).maskedText, owner, headers, opts);
 }

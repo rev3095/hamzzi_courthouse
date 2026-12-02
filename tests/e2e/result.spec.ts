@@ -51,7 +51,7 @@ test("F-014 절차 타임라인: 호버·포커스로 팝업, Esc로 닫고 '이
   await expect(box).toBeFocused();
   expect(calls.create).toHaveLength(0);
 
-  // 확률·예상 비용은 없다 (절대 규칙 2·3). 기간 숫자는 인용한 조문 원문에만 있어 여기서는 보지 않는다
+  // 확률·예상 비용은 없다 (절대 규칙 2·3). 기간(개월)은 인용한 조문 구절의 숫자와 고정 절차 안내에 나오므로 여기서는 보지 않는다
   await expect(page.locator("article")).not.toContainText(/확률|승소 가능성|예상 비용/);
 });
 
