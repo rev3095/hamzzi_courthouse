@@ -1,14 +1,23 @@
 // S-04 답변 요약형 결과 (F-014 데모 축소판 DEC-021, 문서 작성 게이트 DEC-022). 가짜 API — Claude·법제처를 부르지 않는다.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { demoExamples } from "../../lib/demo/policy";
 import { INQ, mockApi, replayOf } from "./mock-api";
 
 const lease = demoExamples().find((e) => e.id === "lease-01")!;
 
+/** 질문 문장(가린 본)은 이 기기 sessionStorage에만 있다 — 질문창에서 보낸 것처럼 미리 넣는다 */
+async function rememberLease(page: Page) {
+  await page.addInitScript(([key, text]) => sessionStorage.setItem(key, text), [
+    `hz:q:${INQ}`,
+    lease.question,
+  ] as const);
+}
+
 test("F-014 절차 타임라인: 호버·포커스로 팝업, Esc로 닫고 '이 단계 질문하기'는 입력란을 채운다", async ({
   page,
 }) => {
   const calls = await mockApi(page, { analyze: { result: replayOf(lease.question) } });
+  await rememberLease(page);
   await page.goto(`/inquiries/${INQ}`);
 
   await expect(
@@ -42,14 +51,15 @@ test("F-014 절차 타임라인: 호버·포커스로 팝업, Esc로 닫고 '이
   await expect(box).toBeFocused();
   expect(calls.create).toHaveLength(0);
 
-  // 확률·예상 기간 숫자는 없다 (절대 규칙 2·3)
-  await expect(page.locator("article")).not.toContainText(/확률|승소 가능성|개월|예상 비용/);
+  // 확률·예상 비용은 없다 (절대 규칙 2·3). 기간 숫자는 인용한 조문 원문에만 있어 여기서는 보지 않는다
+  await expect(page.locator("article")).not.toContainText(/확률|승소 가능성|예상 비용/);
 });
 
 test("DEC-055 '내용증명 바로 가기'는 게이트 안내 없이 작성 화면과 공식 양식을 보여 준다", async ({
   page,
 }) => {
   await mockApi(page, { analyze: { result: replayOf(lease.question) } });
+  await rememberLease(page);
   await page.goto(`/inquiries/${INQ}`);
   await page.getByRole("link", { name: /내용증명 바로 가기/ }).click();
   await page.waitForURL("**/documents/demand-letter**");
@@ -73,6 +83,7 @@ test("모바일 375px에서 타임라인이 화면 밖으로 넘치지 않고 �
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockApi(page, { analyze: { result: replayOf(lease.question) } });
+  await rememberLease(page);
   await page.goto(`/inquiries/${INQ}`);
   const steps = page.getByRole("list", { name: "절차 단계" });
   await expect(steps).toBeVisible();
