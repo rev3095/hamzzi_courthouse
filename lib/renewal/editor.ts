@@ -15,6 +15,14 @@ export const blockId = () => `b${Date.now().toString(36)}${(seq++).toString(36)}
 const withIds = (blocks: readonly Block[]): EditorBlock[] =>
   blocks.map((b) => ({ ...b, id: blockId() }));
 
+/**
+ * 편집기는 문서의 줄을 화면에서 바로 고치므로 공식 서식의 주민등록번호·생년월일 빈칸을 싣지 않는다
+ * (사용자 결정 2026-12-03, F-007 — 이 번호는 받지 않는다). 낼 때 종이에 직접 적도록 화면이 안내한다.
+ */
+const ID_BLANK = /\s*\((?:주민등록번호|생년월일):[\s-]*\)/g;
+export const ID_BLANK_NOTICE =
+  "주민등록번호·생년월일 칸은 뺐어요. 햄찌법원은 이 번호를 받지 않으니, 필요한 서류에는 내기 전에 직접 적어 주세요.";
+
 /** 정리된 사실관계를 문서에 넣을 글로: 시간순, 한 줄에 한 가지 */
 export function factsText(data: MatterData, maxChars = 2_800): string {
   const lines: string[] = [];
@@ -56,7 +64,7 @@ export function prefillOf(kind: DocumentKind, data: MatterData | null): Record<s
 export function loadTemplate(
   kind: DocumentKind,
   prefill: Record<string, string> = {},
-): EditorDoc & { prefilled: boolean } {
+): EditorDoc & { prefilled: boolean; idBlankRemoved: boolean } {
   const spec = DOCUMENT_SPECS[kind];
   const values: Record<string, string> = {};
   for (const f of spec.fields) {
@@ -71,12 +79,20 @@ export function loadTemplate(
     }
   }
   const filled = fillBlocks(kind, values);
+  let idBlankRemoved = false;
+  const blocks = filled.blocks.map((b) => {
+    // 값이 없는 칸이 "undefined"로 찍히지 않게
+    const text = b.text.replace(/undefined/g, "");
+    const cleaned = text.replace(ID_BLANK, "");
+    if (cleaned !== text) idBlankRemoved = true;
+    return { ...b, text: cleaned };
+  });
   return {
     title: filled.title,
     basename: filled.basename,
-    // 값이 없는 칸이 "undefined"로 찍히지 않게
-    blocks: withIds(filled.blocks.map((b) => ({ ...b, text: b.text.replace(/undefined/g, "") }))),
+    blocks: withIds(blocks),
     prefilled,
+    idBlankRemoved,
   };
 }
 
