@@ -2,6 +2,7 @@
 // 리뉴얼 화면의 사건 정리판 (2026-12-03 사용자 결정): 읽고 정리한 내용을 탭으로 나눠 한눈에 본다 — 기존 사건 탭의 간결판.
 // 한눈에 · 시간축(동그라미 그림) · 인물·관계 · 자료 · 쟁점·대응 · 문서. 자료는 사건 자료(MatterData) 그대로다.
 // 정리 도구다: 승패·유불리·책임 크기 같은 판정 항목은 만들지 않는다 (절대 규칙 2). AI가 만든 칸에는 AI_NOTICE를 붙인다.
+import { SAMPLE_NOTICE } from "@/lib/renewal/sample";
 import { useMemo, useState } from "react";
 import type { DeepPlan } from "@/lib/ai/deep-policy";
 import { AI_NOTICE } from "@/lib/api/respond";
@@ -94,8 +95,9 @@ export function RenewalBoard({
   );
   const nameOf = (id: string) => data.parties.find((p) => p.id === id)?.name ?? "";
   const aiIssues = data.issues.some((i) => i.byAi);
-  // 사건 정리판은 AI 쟁점과 함께 받은 것이라, AI 쟁점이 남아 있을 때만 그린다 (쟁점 번호가 어긋나지 않게)
-  const plan = aiIssues ? planIn : null;
+  // 사건 정리판은 AI 쟁점과 함께 받은 것이라, AI 쟁점이 남아 있을 때만 그린다 (쟁점 번호가 어긋나지 않게).
+  // 가상 예시의 정리판은 쟁점과 함께 직접 쓴 것이라 그대로 보인다
+  const plan = aiIssues || sample ? planIn : null;
   const unknowns = aiIssues ? unknownsIn : [];
   // 읽어서 정리한 사실관계·인물·자료 요지는 AI가 만든 것이다 (절대 규칙 6)
   const aiRead = !sample && data.docs.length > 0;
@@ -346,6 +348,19 @@ export function RenewalBoard({
                       </p>
                       {d.gist && (
                         <p className="text-ink mt-1 text-[15px] leading-relaxed">{d.gist}</p>
+                      )}
+                      {sample && d.body && (
+                        <details className="mt-2">
+                          <summary className="text-label cursor-pointer text-[14px] font-bold">
+                            가상 서류 보기
+                          </summary>
+                          <p className="border-line bg-cream text-ink mt-2 rounded-[6px] border px-3 py-2 text-[14px] leading-relaxed whitespace-pre-wrap">
+                            <span className="text-muted block text-[12px] font-bold">
+                              {SAMPLE_NOTICE}
+                            </span>
+                            {d.body}
+                          </p>
+                        </details>
                       )}
                     </div>
                   </li>
