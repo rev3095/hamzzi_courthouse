@@ -16,12 +16,18 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/inquiries/store", () => store);
 // 남용 막기(DEC-072)는 tests/unit/abuse-api.test.ts에서 따로 본다
-vi.mock("@/lib/inquiries/abuse-guard", () => ({ assertQuestionAllowed: vi.fn(), rejectOffTopic: vi.fn() }));
+vi.mock("@/lib/inquiries/abuse-guard", () => ({
+  assertQuestionAllowed: vi.fn(),
+  rejectOffTopic: vi.fn(),
+}));
 vi.mock("server-only", () => ({}));
-const rate = vi.hoisted(() => ({ assertRateLimit: vi.fn() }));
+const rate = vi.hoisted(() => ({ assertRateLimit: vi.fn(), assertUserRate: vi.fn() }));
+const admin = vi.hoisted(() => ({ isAdminRequest: vi.fn() }));
+vi.mock("@/lib/auth/admin-session", () => admin);
 vi.mock("@/lib/auth/rate-limit", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth/rate-limit")>()),
   assertRateLimit: rate.assertRateLimit,
+  assertUserRate: rate.assertUserRate,
 }));
 
 const { POST: create } = await import("@/app/api/v1/inquiries/route");
@@ -60,6 +66,7 @@ beforeEach(() => {
   store.createInquiry.mockResolvedValue({ id: INQ_ID, status: "draft" });
   store.getAnonQuestionsUsed.mockResolvedValue(0);
   store.getUserQuestionsUsed.mockResolvedValue(0);
+  admin.isAdminRequest.mockResolvedValue(false);
 });
 
 describe("POST /inquiries", () => {
@@ -177,8 +184,75 @@ describe("F-001 AC3 비로그인 하루 한도 (DEC-010, DEC-031)", () => {
 
   test("예시가 아닌 질문은 예시 상한을 보지 않고 하루 한도를 본다", async () => {
     await post({ text: "사기를 당했어요" });
-    expect(rate.assertRateLimit).not.toHaveBeenCalled();
+    expect(rate.assertRateLimit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ bucket: "example" }),
+      expect.anything(),
+    );
     expect(store.getAnonQuestionsUsed).toHaveBeenCalled();
+  });
+
+  test("DEC-078 초안 만들기는 같은 네트워크 1시간 60회 — 세션·초안을 만들기 전에 보고, 넘으면 429", async () => {
+    await post({ text: "사기를 당했어요" });
+    expect(rate.assertRateLimit).toHaveBeenCalledWith(
+      { bucket: "inquiry_create", limit: 60, windowSeconds: 3600 },
+      expect.any(Headers),
+    );
+    // 익명 세션을 만드는 호출(create: true)보다 먼저 본다 — 이미 세션이 있으면 새로 만들지 않는다
+    expect(store.resolveOwner.mock.calls.map((c) => c[1])).toEqual([{ create: false }]);
+
+    store.resolveOwner.mockClear();
+    store.createInquiry.mockClear();
+    rate.assertRateLimit.mockRejectedValueOnce(
+      new ApiError("RATE_LIMITED", { reason: "inquiry_create_hourly" }),
+    );
+    const res = await post({ text: "사기를 당했어요" });
+    expect(res.status).toBe(429);
+    expect(store.createInquiry).not.toHaveBeenCalled();
+    expect(store.resolveOwner.mock.calls.map((c) => c[1])).toEqual([{ create: false }]);
+  });
+
+  test("DEC-078 처음 온 방문자는 상한을 본 뒤에 익명 세션을 만든다. 관리자 모드는 상한을 받지 않는다", async () => {
+    const owner = { kind: "anon" as const, anonSessionId: "anon-1" };
+    store.resolveOwner.mockReset();
+    store.resolveOwner.mockResolvedValueOnce(null).mockResolvedValueOnce(owner);
+    expect((await post({ text: "사기를 당했어요" })).status).toBe(201);
+    expect(store.resolveOwner.mock.calls.map((c) => c[1])).toEqual([
+      { create: false },
+      { create: true },
+    ]);
+    expect(rate.assertRateLimit.mock.invocationCallOrder[0]).toBeLessThan(
+      store.resolveOwner.mock.invocationCallOrder[1],
+    );
+
+    rate.assertRateLimit.mockClear();
+    store.resolveOwner.mockResolvedValue({ ...owner, admin: true });
+    expect((await post({ text: "사기를 당했어요" })).status).toBe(201);
+    expect(rate.assertRateLimit).not.toHaveBeenCalled();
+
+    // 익명 세션이 아직 없는 관리자(쿠키만 있는 첫 요청)도 상한을 받지 않는다
+    store.resolveOwner.mockReset();
+    store.resolveOwner.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...owner, admin: true });
+    admin.isAdminRequest.mockResolvedValue(true);
+    expect((await post({ text: "사기를 당했어요" })).status).toBe(201);
+    expect(rate.assertRateLimit).not.toHaveBeenCalled();
+    store.resolveOwner.mockResolvedValue(owner);
+  });
+
+  test("DEC-078 로그인 사용자의 초안 상한은 네트워크가 아니라 계정으로 센다", async () => {
+    store.resolveOwner.mockResolvedValue({ kind: "user", userId: "u-1" });
+    expect((await post({ text: "사기를 당했어요" })).status).toBe(201);
+    expect(rate.assertUserRate).toHaveBeenCalledWith(
+      { bucket: "inquiry_create", limit: 60, windowSeconds: 3600 },
+      "u-1",
+    );
+    expect(rate.assertRateLimit).not.toHaveBeenCalled();
+
+    store.createInquiry.mockClear();
+    rate.assertUserRate.mockRejectedValueOnce(
+      new ApiError("RATE_LIMITED", { reason: "inquiry_create_hourly" }),
+    );
+    expect((await post({ text: "사기를 당했어요" })).status).toBe(429);
+    expect(store.createInquiry).not.toHaveBeenCalled();
   });
 
   test("F-001 AC3 2회까지 쓴 비로그인은 질문을 접수한다", async () => {

@@ -153,6 +153,8 @@ export function aiSkipText(reason: string): string {
 export function matterErrorText(code: string, reason?: unknown): string {
   if (code === "UNAUTHENTICATED") return "로그인이 필요해요.";
   if (code === "RATE_LIMITED") {
+    if (reason === "matter_company_daily")
+      return "오늘 쓸 수 있는 기업 조사 횟수를 다 썼어요. 시간이 지난 뒤 다시 쓸 수 있어요.";
     return reason === "matter_ai_daily"
       ? "오늘 쓸 수 있는 AI 기능 횟수를 다 썼어요. 시간이 지난 뒤 다시 쓸 수 있어요."
       : "요청이 많아요. 잠시 뒤에 다시 해 주세요.";

@@ -194,11 +194,13 @@ describe("DEC-074 GET /laws/{name}/easy", () => {
     expect(rate.tryAiQuota).not.toHaveBeenCalled();
   });
 
-  test("모델 호출이 예외로 끝나도 잡아 둔 예산은 정산한다", async () => {
+  test("모델 호출이 예외로 끝나 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 정산한다 (DEC-078)", async () => {
     ai.explainLaw.mockRejectedValue(new Error("boom"));
     const res = await call();
     expect(res.status).toBe(500);
-    expect(rate.settleAiQuota).toHaveBeenCalledWith(expect.any(Number), 0);
+    const [weight, spent] = rate.settleAiQuota.mock.calls[0] as [number, number];
+    expect(spent).toBeCloseTo(weight * 0.0015, 9);
+    expect(spent).toBeGreaterThan(0);
   });
 
   test("미리 만든 설명이 있으면 모델·예산 없이 그것을 쓴다", async () => {

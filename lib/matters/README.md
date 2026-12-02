@@ -14,13 +14,13 @@
 
 ## 파일
 
-| 파일             | 책임                                                                                                                                                              |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model.ts`       | 사건 자료 모양(`MatterData`)과 순수 도우미(`mergeReading`·`sortFacts`·`composeIssueText`). 브라우저와 함께 쓴다                                                   |
-| `policy.ts`      | 순수 규칙: 저장 검증(`MatterDataZ`·`parseMatterData`), 판독 결과 거르기(`screenMatterReading`), 모델에 보낼 글 가리기(`maskForModel`), 기업 조사 요청·결과 거르기 |
-| `store.ts`       | server-only. `matters` 테이블 접근 — 모든 질의에 `user_id`를 건다. `requireMatterUser`                                                                            |
-| `ai-gate.ts`     | server-only. AI 호출 공통 절차 `runMatterAi`: 사용자별 하루 횟수 → 무료 모드·예산 → 호출 → 정산                                                                   |
-| `policy.test.ts` | 위 규칙의 단위 테스트                                                                                                                                             |
+| 파일             | 책임                                                                                                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model.ts`       | 사건 자료 모양(`MatterData`)과 순수 도우미(`mergeReading`·`sortFacts`·`composeIssueText`). 브라우저와 함께 쓴다                                                                                                                                               |
+| `policy.ts`      | 순수 규칙: 저장 검증(`MatterDataZ`·`parseMatterData`), 판독 결과 거르기(`screenMatterReading`), 모델에 보낼 글 가리기(`maskForModel`), 기업 조사 요청·결과 거르기                                                                                             |
+| `store.ts`       | server-only. `matters` 테이블 접근 — 모든 질의에 `user_id`를 건다. `requireMatterUser`                                                                                                                                                                        |
+| `ai-gate.ts`     | server-only. AI 호출 공통 절차 `runMatterAi`: 사용자별 하루 횟수 → 무료 모드·예산 → 호출 → 정산(예외로 끝나면 `noteCost`로 알려 둔 금액, 없으면 잡아 둔 금액 전부). 기업 조사는 `assertCompanyRate`(계정 하루 `COMPANY_DAILY_RATE`회, DEC-078)를 따로 더 센다 |
+| `policy.test.ts` | 위 규칙의 단위 테스트                                                                                                                                                                                                                                         |
 
 AI 호출은 `lib/ai/matter.ts`(서류 읽기·쟁점 정리·요약)와 `lib/ai/company.ts`(기업 조사)에 있다.
 

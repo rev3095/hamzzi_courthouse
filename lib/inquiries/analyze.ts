@@ -37,7 +37,7 @@ import {
   type InquiryRow,
   type Owner,
 } from "./store";
-import { answerTierFor } from "./policy";
+import { answerTierFor, canUseLoginTiers } from "./policy";
 import { procedureHintFor, saveLabelProposal } from "./procedure-hint";
 import { rejectOffTopic } from "./abuse-guard";
 
@@ -83,14 +83,20 @@ export async function analyzeInquiry(
     // 넘으면 그 주는 무료 모드로 처리한다 — 운영자 최대 비용 고정.
     // 비로그인 하루 횟수 제한·저장은 유료 모드와 같은 트랜잭션으로 처리한다 (절대 규칙 7).
     // 예시 질문 재생은 해석이 필요 없는 저장된 결과라 횟수를 차감하지 않는다 (DEC-027). 주간 카운터도 세지 않는다
-    // 주간 예산은 단계 가중치만큼 차감한다 (DEC-036: Light 2 · Pro 20 · Pro Max 100단위)
+    // 주간 예산은 단계 상한만큼 먼저 잡고 답변 뒤 실제 비용과의 차액을 돌려준다 (DEC-078 — 이전: 단계 가중치만큼 차감하고 돌려주지 않음)
     // 분야별 비서는 고른 단계와 상관없이 ASSISTANT_ANSWER_TIER로 답한다 (DEC-057, 2026-11-27부터 Pro = Sonnet 5.5)
     // 긴 질문(100자 초과, DEC-062)은 DeepSearch 버튼과 상관없이 DeepSearch로, 고른 단계의 긴 질문 설정으로 답한다 (2026-11-27 — xhigh 사용 금지).
     // 분야별 비서 질문도 길면 DeepSearch로 간다(비서 말투·고정 근거는 그대로 넘긴다, 사용자 결정 2026-11-25)
     const long = isLongQuestion(inquiry.masked_text);
     // 판례 아카이브 질문창(DEC-070)은 화면이 보낸 단계와 상관없이 Light(Haiku)로 답한다
+    // 비로그인이 보낸 Pro Max는 Pro로 답한다 (DEC-078) — 화면도 비로그인에게는 Pro Max를 잠가 보인다
     const tier = tierOf(
-      answerTierFor({ assistant: !!assistant, archive: !!opts.archive, tier: opts.tier }),
+      answerTierFor({
+        assistant: !!assistant,
+        archive: !!opts.archive,
+        tier: opts.tier,
+        loginTiers: canUseLoginTiers(owner),
+      }),
     );
     const focusCaseIds = opts.archive ? (opts.focusCaseIds ?? []) : [];
     const longCfg = longDeepOf(tier.id);
@@ -220,7 +226,7 @@ export async function analyzeInquiry(
           }),
         },
       ).catch(offTopic));
-    // 기간 예산(DEC-040): 먼저 잡아 둔 상한 중 실제로 쓰지 않은 몫을 돌려준다 (주간 규칙일 때는 아무 일도 없다)
+    // 먼저 잡아 둔 상한 중 실제로 쓰지 않은 몫을 돌려준다 (DEC-040·078 — 주간 예산도 같은 방식)
     await settleAiQuota(weight, analysis.costUsd + (await quick));
     if ("refsCostUsd" in analysis && analysis.refsCostUsd !== undefined)
       await settleAiQuota(WEB_REFS_WEIGHT, analysis.refsCostUsd);

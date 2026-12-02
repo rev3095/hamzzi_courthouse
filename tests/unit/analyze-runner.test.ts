@@ -319,6 +319,30 @@ describe("DEC-015 무료 모드", () => {
     expect(rate.tryAiQuota).not.toHaveBeenCalled();
   });
 
+  test("DEC-078 Pro Max는 로그인·관리자 모드만 — 비로그인이 보내면 Pro로 답하고 예산도 Pro만큼 잡는다", async () => {
+    await analyzeInquiry(INQ, ANON, new Headers(), undefined, { tier: "max" });
+    expect(lite.runLiteAnalysis).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tier: "pro" }),
+    );
+    expect(rate.tryAiQuota).toHaveBeenLastCalledWith(TIERS.pro.weight);
+
+    await analyzeInquiry(INQ, { kind: "user", userId: "u-1" }, new Headers(), undefined, {
+      tier: "max",
+    });
+    expect(lite.runLiteAnalysis).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tier: "max" }),
+    );
+    expect(rate.tryAiQuota).toHaveBeenLastCalledWith(TIERS.max.weight);
+
+    await analyzeInquiry(INQ, { ...ANON, admin: true }, new Headers(), undefined, { tier: "max" });
+    expect(lite.runLiteAnalysis).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ tier: "max" }),
+    );
+  });
+
   test("키가 없으면 AI_MODE와 상관없이 무료 모드", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     free.runFreeAnalysis.mockResolvedValue({
@@ -375,7 +399,8 @@ describe("DEC-036 사용자가 고른 단계로 답변한다", () => {
     ["max", 200],
   ] as const)("%s 단계는 주간 예산을 %i단위 쓰고 그 단계로 답변한다", async (tier, weight) => {
     lite.runLiteAnalysis.mockResolvedValue(LITE_OUT);
-    await analyzeInquiry(INQ, ANON, new Headers(), undefined, { tier });
+    // Pro Max는 로그인해야 쓴다 (DEC-078) — 로그인 사용자로 본다
+    await analyzeInquiry(INQ, { kind: "user", userId: "u-1" }, new Headers(), undefined, { tier });
     expect(rate.tryAiQuota).toHaveBeenCalledWith(weight);
     expect(lite.runLiteAnalysis).toHaveBeenCalledWith(
       { maskedText: "마스킹본", context: expect.anything() },

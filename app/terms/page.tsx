@@ -1,6 +1,7 @@
 // 이용약관 초안 (PRD 10 고지, N1). 법무 검토 후 확정한다.
 import type { Metadata } from "next";
 import { PolicyPage, Section } from "@/components/PolicyPage";
+import { COMPANY_DAILY_RATE, INQUIRY_CREATE_RATE } from "@/lib/auth/rate-limit";
 import { ANON_QUESTION_LIMIT, USER_QUESTION_LIMIT } from "@/lib/inquiries/policy";
 
 export const metadata: Metadata = { title: "이용약관 · 햄찌법원" };
@@ -32,6 +33,12 @@ export default function TermsPage() {
           답해요. 이 답은 질문 횟수와 따로 세고, 만든 결과는 같은 검색어를 찾는 다른 분께도 다시
           보여 드리려고 저장해요(누가 찾았는지는 저장하지 않아요). 서비스를 이용하시면 이 저장에
           동의하신 것으로 봐요. 자세한 내용은 개인정보처리방침에 적었어요.
+        </p>
+        <p>
+          답변 모드 가운데 Pro Max는 로그인한 뒤에 쓸 수 있어요(로그인도 무료예요). 질문 보내기는
+          같은 네트워크(로그인하면 계정)마다 1시간에 {INQUIRY_CREATE_RATE.limit}번까지, 사건 진행의
+          기업 조사는 계정마다 하루에 {COMPANY_DAILY_RATE.limit}번까지 할 수 있어요. 운영 비용이
+          정해 둔 주간 상한에 닿은 동안에는 AI 답변 대신 법제처 검색 결과만 보여 드려요.
         </p>
         <p>데모 기간에는 기능과 횟수가 바뀌거나 서비스가 멈출 수 있어요.</p>
       </Section>

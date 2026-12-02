@@ -19,7 +19,7 @@ type Env = Record<string, string | undefined>;
  *   전체 금액은 기간 예산이 막는다.
  * - weight: 주간 예산 차감 단위. 1단위 = BUDGET_UNIT_USD. capUsd ÷ 단위를 올림한 값 (단위 테스트가 확인).
  *   Light $0.002는 단위의 정수배가 아니라 2단위($0.003)로 잡는다 — 기간 예산(DEC-040)은 실제 비용과의 차액을 돌려주므로 손해가 없고,
- *   주간 규칙(상한 기준 차감)에서는 Light 1건을 $0.003로 조금 크게 센다.
+ *   예산에서 먼저 잡아 두는 금액은 Light 1건 $0.003이고, 답변 뒤 실제 쓴 금액만 남는다 (DEC-078).
  */
 /*
  * deep: DeepSearch(DEC-041)일 때의 상한 — 일반 질문의 2배. 구조화(Haiku) 1회 + 쟁점별 검색(무료) + 쟁점별 답변 1회라
@@ -98,6 +98,12 @@ export const DEFAULT_TIER: TierId = "pro";
  * 긴 질문(DEC-062)도 이 단계의 긴 질문 설정(Light long — 같은 Haiku)으로 간다
  */
 export const ARCHIVE_ANSWER_TIER: TierId = "light";
+/**
+ * 로그인해야 고를 수 있는 단계 (DEC-078): Pro Max. 비로그인 요청이 이 단계를 보내면 서버가 ANON_TIER_FALLBACK으로 답한다
+ * — 계정 없이 쿠키만 바꿔 가장 비싼 단계를 되풀이해 부르지 못하게. 관리자 모드는 로그인 없이도 쓸 수 있다
+ */
+export const LOGIN_ONLY_TIERS: readonly TierId[] = ["max"];
+export const ANON_TIER_FALLBACK: TierId = "pro";
 /** 질문창에서 근거에 넣을 수 있는 판례 수 (보고 있던 판례·보관함 판례) */
 export const ARCHIVE_FOCUS_MAX = 2;
 
@@ -137,8 +143,8 @@ export function longDeepOf(id: TierId | null | undefined) {
 export const DEFAULT_WEEKLY_BUDGET_USD = 80;
 
 /**
- * 주간 예산을 세는 단위 (DEC-036). 단계가 섞여도 금액이 맞도록 건수가 아니라 단위로 센다:
- * Light 2 · Pro 20 · Pro Max 167 · 문서 초안 1 · 절차 분류 1. $80 = 53,333단위.
+ * 주간 예산에서 한 호출이 먼저 잡아 두는 금액의 단위 (DEC-036). 차감은 실제 쓴 금액으로 한다 (DEC-078 — 잡아 둔 금액과의 차액은 돌려준다):
+ * Light 2 · Pro 20 · Pro Max 200 · 문서 초안 1 · 절차 분류 1. $80 = 53,333단위.
  */
 export const BUDGET_UNIT_USD = 0.0015;
 /** 문서 초안(DEC-023)·절차 분류(DEC-037) 1건. 둘 다 Haiku $0.0015 이하 */
@@ -158,10 +164,15 @@ export const MATERIALS_WEIGHT = 10;
 /** 빠른 답 먼저(DEC-064) Haiku 요약 1건. 상한 $0.002 ÷ 단위 $0.0015 올림 (단위 테스트가 확인) */
 export const QUICK_WEIGHT = 2;
 
-/** 주간 예산을 단위로 바꾼 값. 0이면 유료 분석 없음, 잘못된 값은 기본값 */
-export function weeklyBudgetUnits(env: Env = process.env): number {
+/** 주간 예산 금액(달러). 0이면 유료 분석 없음, 잘못된 값은 기본값 */
+export function weeklyBudgetUsd(env: Env = process.env): number {
   const n = Number.parseFloat(env.AI_WEEKLY_BUDGET_USD ?? "");
-  const budget = Number.isFinite(n) && n >= 0 ? n : DEFAULT_WEEKLY_BUDGET_USD;
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_WEEKLY_BUDGET_USD;
+}
+
+/** 주간 예산을 단위로 바꾼 값 (가중치와 견줄 때 쓴다 — 차감은 실제 금액으로 한다, DEC-078) */
+export function weeklyBudgetUnits(env: Env = process.env): number {
+  const budget = weeklyBudgetUsd(env);
   // 80 / 0.0015 = 53333.33… 같은 부동소수 오차를 버린다
   return Math.floor(budget / BUDGET_UNIT_USD + 1e-9);
 }

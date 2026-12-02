@@ -11,7 +11,13 @@ import {
   ANON_QUESTION_LIMIT,
   USER_QUESTION_LIMIT,
 } from "@/lib/inquiries/policy";
-import { EXAMPLE_RATE, LOOKUP_RATE, SEARCH_RATE } from "@/lib/auth/rate-limit";
+import {
+  COMPANY_DAILY_RATE,
+  EXAMPLE_RATE,
+  INQUIRY_CREATE_RATE,
+  LOOKUP_RATE,
+  SEARCH_RATE,
+} from "@/lib/auth/rate-limit";
 import { PROCEDURE_NOTICE } from "@/lib/procedure/steps";
 import {
   GUIDE_LIMITS,
@@ -141,11 +147,14 @@ describe("햄찌 안내 문안 (DEC-030)", () => {
       seedPost: SEEDS.post,
       seedComment: SEEDS.comment,
       casefileImages: CASEFILE_LIMITS.maxImages,
+      inquiryHourly: INQUIRY_CREATE_RATE.limit,
+      companyDaily: COMPANY_DAILY_RATE.limit,
       longQuestionChars: LONG_QUESTION_CHARS,
     });
-    expect([EXAMPLE_RATE, SEARCH_RATE, LOOKUP_RATE].map((r) => r.windowSeconds)).toEqual([
-      3600, 3600, 3600,
-    ]);
+    expect(COMPANY_DAILY_RATE.windowSeconds).toBe(86_400);
+    expect(
+      [EXAMPLE_RATE, SEARCH_RATE, LOOKUP_RATE, INQUIRY_CREATE_RATE].map((r) => r.windowSeconds),
+    ).toEqual([3600, 3600, 3600, 3600]);
     // 창 길이·보관 기간은 TS 상수가 없어(DB 함수·파기 배치) 개인정보처리방침 문구와 대조한다
     const privacy = readFileSync(path.join(process.cwd(), "app/privacy/page.tsx"), "utf8");
     expect(privacy).toContain(`${GUIDE_LIMITS.ipWindowHours}시간 안에 분석할 수 있는 횟수`);

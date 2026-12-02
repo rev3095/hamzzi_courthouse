@@ -171,8 +171,19 @@ function Home({
   }, [live]);
 
   const cat = category ? CATEGORIES[category] : null;
+  // Pro Max는 로그인해야 쓴다 (DEC-078, 서버도 비로그인 요청은 Pro로 답한다) — 비로그인이면 잠그고 Pro로 보낸다.
+  // 남은 질문 수를 아직 못 읽었을 때는 잠그지 않는다(서버가 다시 거른다)
+  const guest = quota?.anonymous === true && !quota.admin;
+  const shownTier: Tier = guest && tier === "max" ? "pro" : tier;
   const submit = () =>
-    ctx.go({ name: "read", question: draft, category, mode, tier, deep: mode === "ai" && deep });
+    ctx.go({
+      name: "read",
+      question: draft,
+      category,
+      mode,
+      tier: shownTier,
+      deep: mode === "ai" && deep,
+    });
   const featured = useMemo(
     () =>
       (category ? EXAMPLES.filter((e) => categoryOfExample(e.id) === category) : EXAMPLES).slice(
@@ -257,12 +268,13 @@ function Home({
               <button
                 key={t}
                 role="radio"
-                aria-checked={tier === t}
-                className={tier === t ? "on" : ""}
+                aria-checked={shownTier === t}
+                className={shownTier === t ? "on" : ""}
+                disabled={guest && t === "max"}
                 onClick={() => setTier(t)}
               >
                 <b>{TIER_LABEL[t].name}</b>
-                <span>{TIER_LABEL[t].hint}</span>
+                <span>{guest && t === "max" ? "로그인하면 써요" : TIER_LABEL[t].hint}</span>
               </button>
             ))}
             <button

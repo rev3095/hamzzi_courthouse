@@ -6,7 +6,7 @@
 // 그래서 판독만 되풀이하지 못하게 같은 네트워크 1시간 CASEFILE_RATE회로 따로 막는다. 비용은 1건 상한 + 전체 예산을 함께 받는다.
 import { readCaseFiles } from "@/lib/ai/casefile";
 import { aiMode } from "@/lib/ai/mode";
-import { CASEFILE_WEIGHT } from "@/lib/ai/models";
+import { BUDGET_UNIT_USD, CASEFILE_WEIGHT } from "@/lib/ai/models";
 import { ApiError } from "@/lib/api/errors";
 import { AI_NOTICE, ok } from "@/lib/api/respond";
 import { readJson, withRoute } from "@/lib/api/route";
@@ -59,14 +59,15 @@ export const POST = withRoute(async (req, _ctx, scope) => {
   if (aiMode() === "free") ai = { used: false, reason: "free_mode" };
   else if (!(await tryAiQuota(CASEFILE_WEIGHT))) ai = { used: false, reason: "budget" };
   else {
-    // 기간 예산(DEC-040): 실제로 쓴 금액만 남긴다. 예상 밖 오류로 끝나도 잡아 둔 몫은 돌려준다
-    let spent = 0;
+    // 실제로 쓴 금액만 예산에 남긴다 (DEC-040·078). 예상 밖 오류로 끝나 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 친다
+    // — 이미 과금됐을 수 있는 호출을 돌려주지 않게 (runMatterAi와 같은 방침)
+    let spent: number | null = null;
     let out: Awaited<ReturnType<typeof readCaseFiles>>;
     try {
       out = await readCaseFiles(input);
       spent = out.costUsd;
     } finally {
-      await settleAiQuota(CASEFILE_WEIGHT, spent);
+      await settleAiQuota(CASEFILE_WEIGHT, spent ?? CASEFILE_WEIGHT * BUDGET_UNIT_USD);
     }
     if (out.ok) {
       ai = { used: true };

@@ -194,7 +194,7 @@ describe("F-016 리뉴얼 비로그인 체험: POST /matters/issues", () => {
     const [sent, opts] = ai.organizeIssues.mock.calls[0];
     expect(sent).not.toContain("010-1234-5678");
     expect(guard.assertQuestionAllowed.mock.calls[0][0]).toBe(sent);
-    expect(opts).toEqual({ tier: "light", long: true });
+    expect(opts).toEqual({ tier: "light", long: true, onCost: expect.any(Function) });
     expect(rate.tryAiQuota).toHaveBeenCalledWith(longDeepOf("light").weight);
     // 쟁점 정리를 마치면 비로그인 하루 질문 1회를 쓴다 (절대 규칙 7)
     expect(inq.consumeAnonQuestion).toHaveBeenCalledTimes(1);
@@ -226,7 +226,11 @@ describe("F-016 리뉴얼 비로그인 체험: POST /matters/issues", () => {
 
   test("plan이 없어도 체험은 Light로 고정하고, 동의가 없으면 409", async () => {
     await issues(req("matters/issues", { ...BODY, plan: undefined }), undefined);
-    expect(ai.organizeIssues.mock.calls[0][1]).toEqual({ tier: "light", long: false });
+    expect(ai.organizeIssues.mock.calls[0][1]).toEqual({
+      tier: "light",
+      long: false,
+      onCost: expect.any(Function),
+    });
     const no = await issues(req("matters/issues", { ...BODY, consent: false }), undefined);
     expect(no.status).toBe(409);
     expect(ai.organizeIssues).toHaveBeenCalledTimes(1);
