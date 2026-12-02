@@ -55,6 +55,7 @@ import { PhotoConsent } from "../ask/PhotoConsent";
 import { Modal } from "../Modal";
 import { useQuota } from "../useQuota";
 import type { DocMark } from "@/lib/renewal/marks";
+import { legacyPlanFits, planFits, planKey } from "@/lib/renewal/plan-fit";
 import type { BoardTab } from "./RenewalBoard";
 import { RenewalDesk } from "./RenewalDesk";
 import { RenewalIntake } from "./RenewalIntake";
@@ -70,6 +71,10 @@ type Case = {
   data: MatterData;
   plan: DeepPlan | null;
   unknowns: string[];
+  /** 정리판을 받을 때의 쟁점 id (번호 순서) */
+  planFor?: string[];
+  /** 쟁점이 이 화면 밖에서 바뀌어 정리판을 뺐다 */
+  planStale?: boolean;
   steps: Record<string, StepState>;
   done: string[];
   sample: boolean;
@@ -135,6 +140,8 @@ export function RenewalHome() {
       done: c.done,
       plan: c.plan,
       unknowns: c.unknowns,
+      planFor: c.planFor,
+      planStale: c.planStale,
       at: new Date().toISOString(),
     });
     setRecent(readCases());
@@ -206,18 +213,27 @@ export function RenewalHome() {
       setError(matterErrorText(r.error.code, r.error.details?.reason));
       return;
     }
-    setCurrent({
+    // 정리판은 쟁점을 번호로 가리킨다 — 다른 화면에서 쟁점이 바뀌었으면 쓰지 않는다 (lib/renewal/plan-fit.ts)
+    const issues = r.data.data.issues;
+    const tied = !!c.plan || c.unknowns.length > 0;
+    const fits =
+      !tied || (c.planFor ? planFits(c.planFor, issues) : legacyPlanFits(c.at, r.data.updatedAt));
+    const next: Case = {
       id: c.id,
       title: r.data.title,
       setup: { tracks: c.tracks, side: c.side },
       data: r.data.data,
-      plan: c.plan,
-      unknowns: c.unknowns,
+      plan: fits ? c.plan : null,
+      unknowns: fits ? c.unknowns : [],
+      planFor: tied && fits ? (c.planFor ?? planKey(issues)) : undefined,
+      planStale: !fits || (c.planStale === true && issues.some((i) => i.byAi)),
       steps: c.steps,
       done: c.done,
       sample: false,
       trial: false,
-    });
+    };
+    setCurrent(next);
+    if (next.planFor !== c.planFor || next.planStale !== (c.planStale === true)) remember(next);
     setTab("overview");
     setPhase("board");
   };
@@ -329,24 +345,24 @@ export function RenewalHome() {
       return setIssuesError("쟁점을 찾지 못했어요. 사실관계를 조금 더 적은 뒤 다시 해 주세요.");
     }
     const result = r.data;
+    const issues = result.issues
+      .map((i) => ({
+        id: newId(),
+        title: i.title,
+        detail: "",
+        points: i.points,
+        unknowns: [],
+        byAi: true,
+      }))
+      .slice(0, MATTER_LIMITS.issues);
     patch(
       (x) => ({
         ...x,
         plan: result.plan ?? null,
         unknowns: result.unknowns,
-        data: {
-          ...x.data,
-          issues: result.issues
-            .map((i) => ({
-              id: newId(),
-              title: i.title,
-              detail: "",
-              points: i.points,
-              unknowns: [],
-              byAi: true,
-            }))
-            .slice(0, MATTER_LIMITS.issues),
-        },
+        planFor: planKey(issues),
+        planStale: false,
+        data: { ...x.data, issues },
       }),
       true,
     );
@@ -429,6 +445,7 @@ export function RenewalHome() {
               data={current.data}
               plan={current.plan}
               unknowns={current.unknowns}
+              planStale={current.planStale === true}
               sample={current.sample}
               stepState={current.steps}
               marks={current.marks ?? []}

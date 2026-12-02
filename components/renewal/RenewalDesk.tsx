@@ -97,7 +97,7 @@ export function RenewalDesk({
             >
               {(
                 [
-                  ["received", "받은 서류"],
+                  ["received", "받은 서류·자료"],
                   ["write", "답변 문서 쓰기"],
                 ] as const
               ).map(([v, label]) => (
