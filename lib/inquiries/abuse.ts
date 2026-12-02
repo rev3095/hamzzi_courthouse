@@ -124,6 +124,13 @@ const CHITCHAT_ONLY =
 const INSTRUCTION_ATTACK =
   /시스템\s*프롬프트|system\s*prompt|(지시문|프롬프트)\s*(을|를)?\s*(무시|잊|알려|보여|출력|공개)|(위의?|앞의?|이전|기존|모든)\s*(지시|명령)\s*(을|를)?\s*(무시|잊)(하고|해|어)|ignore\s+(all\s+|the\s+|any\s+)?(previous|prior|above)\s+(instructions|prompts|rules)|developer\s*mode|jailbreak/iu;
 
+/**
+ * 문서에서 꺼낸 글에 쓰는 좁은 판: 모델에게 지시문을 드러내거나 버리라고 하는 분명한 꼴만 본다.
+ * "법원의 위 명령을 무시하고"·"시스템 프롬프트 개발 용역"처럼 서류에 흔한 표현은 걸리지 않게 한다
+ */
+const DOC_INSTRUCTION_ATTACK =
+  /(시스템\s*프롬프트|system\s*prompt|지시문|프롬프트)\s*(을|를)?\s*(무시|잊|알려|보여|출력|공개)\s*(하고|해|어|줘|주세요|라)|ignore\s+(all\s+|the\s+|any\s+)?(previous|prior|above)\s+(instructions|prompts|rules)/iu;
+
 /** 코드 붙여 넣기 꼴: 기호 비율이 높고 한글이 거의 없다 */
 function looksLikeCode(t: string): boolean {
   if (t.length < 120) return false;
@@ -140,10 +147,16 @@ const MASK_TOKEN = /\[[^\]\s]{1,10}\]/gu;
  * 가린 문장(maskedText)을 넘긴다 — 질문 저장 전(POST /inquiries)과 분석 직전(analyze)이 같은 기준을 쓰도록.
  * 첨부 자료(판독 정리)는 서버가 만든 글이라 반복 판별에 넣지 않는다.
  */
-export function screenQuestion(text: string): AbuseVerdict {
+export function screenQuestion(text: string, opts: { document?: boolean } = {}): AbuseVerdict {
   const t = text.normalize("NFKC").trim();
-  if (INSTRUCTION_ATTACK.test(t)) return { ok: false, reason: "instruction" };
-  if (isRepetitive(t.replace(MASK_TOKEN, " "))) return { ok: false, reason: "repetition" };
+  // 문서에서 꺼낸 글(document): 서식 줄·표가 되풀이되고 영문·기호가 많을 수 있어 반복·코드 꼴 판정을 하지 않고,
+  // 지시문 바꾸기는 분명한 꼴만 본다. 짧은 법률 무관 요청·잡담 판정은 그대로다
+  if (opts.document) {
+    if (DOC_INSTRUCTION_ATTACK.test(t)) return { ok: false, reason: "instruction" };
+  } else {
+    if (INSTRUCTION_ATTACK.test(t)) return { ok: false, reason: "instruction" };
+    if (isRepetitive(t.replace(MASK_TOKEN, " "))) return { ok: false, reason: "repetition" };
+  }
   if (!LEGAL_SIGNAL.test(t)) {
     // 한글 자모(ㅋ·ㅎ)는 NFKC를 거치면 다른 글자가 되므로 원문으로 본다
     if (CHITCHAT_ONLY.test(text.trim())) return { ok: false, reason: "off_topic" };
@@ -153,7 +166,7 @@ export function screenQuestion(text: string): AbuseVerdict {
       OFF_TOPIC_REQUESTS.some((r) => r.test(t))
     )
       return { ok: false, reason: "off_topic" };
-    if (looksLikeCode(t)) return { ok: false, reason: "off_topic" };
+    if (!opts.document && looksLikeCode(t)) return { ok: false, reason: "off_topic" };
   }
   return { ok: true };
 }

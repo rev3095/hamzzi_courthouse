@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from "vitest";
 import { ApiError } from "@/lib/api/errors";
-import { clientIp, hashIp } from "@/lib/auth/ip";
+import { clientIp, hashIp, networkKey } from "@/lib/auth/ip";
 import {
   ANON_QUESTION_LIMIT,
   MAX_INPUT_CHARS,
@@ -158,6 +158,18 @@ describe("DEC-010 IP 해시", () => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(hash).not.toContain("203.0.113.7");
     expect(hashIp("203.0.113.7", "other")).not.toBe(hash);
+  });
+
+  test("IPv6는 /64로 묶어 주소를 바꿔도 같은 상한을 쓴다, IPv4는 그대로", () => {
+    expect(networkKey("203.0.113.7")).toBe("203.0.113.7");
+    expect(networkKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(networkKey("2001:0db8:0001:0002:ffff:eeee:dddd:cccc")).toBe("2001:db8:1:2::/64");
+    expect(networkKey("[2001:db8::5]")).toBe("2001:db8:0:0::/64");
+    expect(networkKey("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    expect(networkKey("::ffff:198.51.100.2")).toBe("198.51.100.2");
+    expect(networkKey("not-an-ip")).toBe("not-an-ip");
+    expect(hashIp("2001:db8:1:2::1", "salt")).toBe(hashIp("2001:db8:1:2:9::9", "salt"));
+    expect(hashIp("2001:db8:1:2::1", "salt")).not.toBe(hashIp("2001:db8:1:3::1", "salt"));
   });
 
   test("salt가 없으면 해시를 만들지 않는다", () => {

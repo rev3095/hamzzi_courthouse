@@ -9,6 +9,7 @@ import { buildFile } from "@/lib/documents/export";
 import { crc32, zipStore } from "@/lib/documents/export/zip";
 import { DOCUMENT_KINDS, MatterDataZ } from "./test-deps";
 import { emptyMatter, type MatterData } from "@/lib/matters/model";
+import { LEGACY_SLACK_MS, legacyPlanFits, planFits, planKey } from "./plan-fit";
 import {
   blankDoc,
   exportBlocks,
@@ -39,6 +40,7 @@ import {
 import { SLIDE_LINES, slideXml, toPptx, toSlides } from "./pptx";
 import { SAMPLE_MATTER, SAMPLE_NARRATIVE, SAMPLE_PLAN } from "./sample";
 import { RENEWAL_EXAMPLES } from "./examples";
+import { splitByMarks } from "./marks";
 import { PLAN_DOCS } from "@/lib/ai/deep-policy";
 import { LEANING } from "@/lib/matters/preset-screen";
 import { scanInput } from "@/lib/pii";
@@ -539,5 +541,67 @@ describe("예시 사건 10건 (examples)", () => {
         ).toHaveLength(0);
       }
     }
+  });
+});
+
+describe("받은 서류 위의 쟁점 표시 (marks)", () => {
+  test("글을 표시한 구절과 나머지로 나누고, 없는 구절·겹치는 구절은 버린다", () => {
+    const parts = splitByMarks("가나다라마바사", [
+      { quote: "다라", issue: 2 },
+      { quote: "없음", issue: 1 },
+      { quote: "라마", issue: 3 },
+      { quote: "사", issue: 1 },
+    ]);
+    expect(parts).toEqual([
+      { text: "가나", issue: null },
+      { text: "다라", issue: 2 },
+      { text: "마바", issue: null },
+      { text: "사", issue: 1 },
+    ]);
+    expect(parts.map((p) => p.text).join("")).toBe("가나다라마바사");
+    expect(splitByMarks("가나", [])).toEqual([{ text: "가나", issue: null }]);
+  });
+
+  test("피고 쪽 예시는 모두 받은 서류에 쟁점 표시가 있고, 구절은 서류 글에 그대로 있다", () => {
+    for (const ex of RENEWAL_EXAMPLES) {
+      if (ex.setup.side === "defendant") expect(ex.marks.length, ex.id).toBeGreaterThanOrEqual(2);
+      for (const m of ex.marks) {
+        const doc = ex.data.docs.find((d) => d.id === m.docId);
+        expect(doc?.body?.includes(m.quote), `${ex.id}: ${m.quote}`).toBe(true);
+        expect(m.issue >= 1 && m.issue <= ex.data.issues.length, ex.id).toBe(true);
+      }
+    }
+  });
+});
+
+describe("정리판과 쟁점 번호 맞추기 (plan-fit)", () => {
+  const ids = (...xs: string[]) => xs.map((id) => ({ id }));
+
+  test("F-016 정리판을 받을 때의 쟁점이 같은 자리에 있으면 맞는다 — 뒤에 더한 쟁점은 번호를 바꾸지 않는다", () => {
+    const key = planKey(ids("a", "b", "c"));
+    expect(key).toEqual(["a", "b", "c"]);
+    expect(planFits(key, ids("a", "b", "c"))).toBe(true);
+    expect(planFits(key, ids("a", "b", "c", "d"))).toBe(true);
+  });
+
+  test("F-016 쟁점을 다시 정리했거나 지웠거나 순서를 바꿨으면 맞지 않는다", () => {
+    const key = ["a", "b", "c"];
+    expect(planFits(key, ids("x", "y", "z"))).toBe(false);
+    expect(planFits(key, ids("a", "c"))).toBe(false);
+    expect(planFits(key, ids("b", "a", "c"))).toBe(false);
+    expect(planFits(key, ids("d", "a", "b", "c"))).toBe(false);
+    expect(planFits(key, [])).toBe(false);
+    expect(planFits([], ids("a"))).toBe(false);
+  });
+
+  test("F-016 번호표 없는 옛 기록은 이 기기에서 만진 뒤 계정의 사건이 바뀌었으면 맞지 않는다", () => {
+    const local = "2026-12-03T10:00:00.000Z";
+    expect(legacyPlanFits(local, "2026-12-03T10:00:02.000Z")).toBe(true);
+    expect(legacyPlanFits(local, "2026-12-03T09:00:00.000Z")).toBe(true);
+    expect(
+      legacyPlanFits(local, new Date(Date.parse(local) + LEGACY_SLACK_MS + 1).toISOString()),
+    ).toBe(false);
+    expect(legacyPlanFits("", "2026-12-03T10:00:00.000Z")).toBe(false);
+    expect(legacyPlanFits(local, "알 수 없음")).toBe(false);
   });
 });

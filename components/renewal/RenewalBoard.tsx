@@ -1,6 +1,7 @@
 "use client";
 // 리뉴얼 화면의 사건 정리판 (2026-12-03 사용자 결정): 읽고 정리한 내용을 탭으로 나눠 한눈에 본다 — 기존 사건 탭의 간결판.
-// 한눈에 · 시간축(동그라미 그림) · 인물·관계 · 자료 · 쟁점·대응 · 문서. 자료는 사건 자료(MatterData) 그대로다.
+// 한눈에 · 시간축(동그라미 그림) · 인물·관계 · 자료 · 쟁점·대응. 자료는 사건 자료(MatterData) 그대로다.
+// 문서가 주 화면이라(RenewalDesk) 이 정리판은 그 옆 좁은 칸에 놓인다 — 한 줄로 쌓아 그린다.
 // 정리 도구다: 승패·유불리·책임 크기 같은 판정 항목은 만들지 않는다 (절대 규칙 2). AI가 만든 칸에는 AI_NOTICE를 붙인다.
 import { SAMPLE_NOTICE } from "@/lib/renewal/sample";
 import { useMemo, useState } from "react";
@@ -14,28 +15,17 @@ import {
   type MatterData,
   type MatterSide,
 } from "@/lib/matters/model";
-import {
-  currentStep,
-  docSteps,
-  sideName,
-  trackName,
-  type DocStep,
-  type Side,
-  type StepState,
-  type Track,
-} from "@/lib/renewal/flow";
-import { DocEditor } from "./DocEditor";
+import { sideName, trackName, type Side, type Track } from "@/lib/renewal/flow";
 import { TimelineChart } from "./TimelineChart";
 import { BTN, BTN_MAIN, CARD, H2, STEP_TAG, tab } from "./ui";
 
-export type BoardTab = "overview" | "timeline" | "people" | "files" | "issues" | "docs";
+export type BoardTab = "overview" | "timeline" | "people" | "files" | "issues";
 const TABS: { id: BoardTab; label: string }[] = [
   { id: "overview", label: "한눈에" },
   { id: "timeline", label: "시간축" },
   { id: "people", label: "인물·관계" },
   { id: "files", label: "자료" },
   { id: "issues", label: "쟁점·대응" },
-  { id: "docs", label: "문서 작성" },
 ];
 
 const input =
@@ -51,15 +41,15 @@ export function RenewalBoard({
   data,
   plan: planIn,
   unknowns: unknownsIn,
+  planStale = false,
   sample,
-  stepState,
   done,
   issuesBusy,
   issuesError,
   onData,
-  onStepState,
   onDone,
   onOrganizeIssues,
+  onWrite,
   initialTab,
 }: {
   setup: { tracks: Track[]; side: Side };
@@ -67,27 +57,26 @@ export function RenewalBoard({
   plan: DeepPlan | null;
   /** 자료에 적히지 않아 확인이 필요한 사실 */
   unknowns: string[];
+  /** 쟁점이 이 화면 밖에서 바뀌어, 전에 받은 정리판을 뺐다 */
+  planStale?: boolean;
   /** 가상 예시 (고쳐도 저장하지 않고 AI를 부르지 않는다) */
   sample: boolean;
-  stepState: Record<string, StepState>;
   /** '정리함'으로 표시한 쟁점 id */
   done: string[];
   issuesBusy: boolean;
   issuesError: string | null;
   onData: (next: MatterData) => void;
-  onStepState: (id: string, s: StepState) => void;
   onDone: (id: string, on: boolean) => void;
   onOrganizeIssues: () => void;
+  /** 문서 칸(편집기)으로 넘어가기 */
+  onWrite: () => void;
   initialTab: BoardTab;
 }) {
   const [at, setAt] = useState<BoardTab>(initialTab);
   const [editFacts, setEditFacts] = useState(false);
   const [agree, setAgree] = useState(false);
-  const [editing, setEditing] = useState<DocStep | null>(null);
   const mine: MatterSide | null = data.mySide === "unknown" ? null : data.mySide;
   const facts = useMemo(() => sortFacts([...data.facts]), [data.facts]);
-  const steps = docSteps(setup);
-  const now = currentStep(steps, stepState);
   // 사연·읽은 서류가 아닌, 따로 붙인 증거 자료에서 나온 일에 테두리를 준다 (첫 서류 = 읽은 묶음)
   const evidenceDocIds = useMemo(
     () => new Set(data.docs.filter((d) => d.pages > 0).map((d) => d.id)),
@@ -113,7 +102,7 @@ export function RenewalBoard({
         {sample && <span className={STEP_TAG}>가상 예시</span>}
         {aiRead && <span className="text-muted text-[13px]">{AI_NOTICE}</span>}
       </div>
-      <nav aria-label="사건 정리 탭" className="mt-4 flex gap-2 overflow-x-auto pb-1">
+      <nav aria-label="사건 정리 탭" className="mt-3 flex flex-wrap gap-1.5">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -131,8 +120,8 @@ export function RenewalBoard({
 
       <div className="mt-5">
         {at === "overview" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <section className={`${CARD} sm:col-span-2`}>
+          <div className="grid gap-4">
+            <section className={`${CARD}`}>
               <h2 className={H2}>사건 한 줄</h2>
               <textarea
                 value={data.summary}
@@ -142,7 +131,7 @@ export function RenewalBoard({
                 rows={2}
                 className={`${input} mt-3`}
               />
-              <ul className="text-ink mt-4 grid grid-cols-2 gap-3 text-[15px] sm:grid-cols-4">
+              <ul className="text-ink mt-4 grid grid-cols-2 gap-3 text-[15px]">
                 {[
                   ["있었던 일", facts.length, "timeline"],
                   ["인물·기관", data.parties.length, "people"],
@@ -194,7 +183,7 @@ export function RenewalBoard({
                 >
                   {setup.side === "plaintiff" ? "시간축 보기" : "쟁점 보기"}
                 </button>
-                <button type="button" className={BTN_MAIN} onClick={() => setAt("docs")}>
+                <button type="button" className={BTN_MAIN} onClick={onWrite}>
                   문서 작성하기
                 </button>
               </div>
@@ -284,7 +273,7 @@ export function RenewalBoard({
         )}
 
         {at === "people" && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4">
             <section className={CARD}>
               <h2 className={H2}>인물·기관</h2>
               {data.parties.length === 0 ? (
@@ -410,10 +399,16 @@ export function RenewalBoard({
                   쟁점 {data.issues.length}개 가운데 {doneCount}개를 정리했어요. 하나씩 살펴보고
                   &lsquo;정리함&rsquo;으로 표시해요.
                 </p>
+                {planStale && !plan && (
+                  <p className="rounded-card border-line text-ink border bg-white px-4 py-3 text-[14px] leading-relaxed">
+                    쟁점이 이 화면 밖에서 바뀌었을 수 있어요. 전에 받은 예상 반론·대응은 지금 쟁점과
+                    맞지 않을 수 있어 보이지 않게 했어요.
+                  </p>
+                )}
                 {plan && plan.sides.length > 0 && (
                   <section className={CARD}>
                     <h2 className={H2}>지금 놓인 상황</h2>
-                    <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <ul className="mt-3 grid gap-3">
                       {plan.sides.map((s) => (
                         <li key={s.party} className="rounded-card border-line border bg-white p-3">
                           <p className="text-ink text-[16px] font-bold">{s.party}</p>
@@ -479,10 +474,7 @@ export function RenewalBoard({
                         </ul>
                       )}
                       {rebuttals.map((r) => (
-                        <div
-                          key={r.point}
-                          className="mt-3 grid gap-2 text-[15px] leading-relaxed sm:grid-cols-2"
-                        >
+                        <div key={r.point} className="mt-3 grid gap-2 text-[15px] leading-relaxed">
                           <div className="rounded-card border-gold-line bg-honey border p-3">
                             <p className="text-label text-[13px] font-bold">
                               {r.by} 쪽이 내세울 수 있는 말
@@ -542,7 +534,7 @@ export function RenewalBoard({
                     </ul>
                   </section>
                 )}
-                <button type="button" className={BTN_MAIN} onClick={() => setAt("docs")}>
+                <button type="button" className={BTN_MAIN} onClick={onWrite}>
                   문서 작성으로 넘어가기
                 </button>
               </>
@@ -554,93 +546,7 @@ export function RenewalBoard({
             )}
           </div>
         )}
-
-        {at === "docs" && (
-          <section className={CARD}>
-            <h2 className={H2}>문서 작성</h2>
-            <p className="text-muted mt-1 text-[14px] leading-relaxed">
-              {setup.side === "plaintiff"
-                ? "내용증명부터 차례로 써요. 이미 보낸 문서가 있으면 건너뛰고 다음 문서로 넘어가요."
-                : "받은 문서에 맞는 답변 문서를 골라 써요. 해당하지 않는 문서는 건너뛰어요."}
-            </p>
-            <ol className="mt-4 space-y-3">
-              {steps.map((s, i) => {
-                const st = stepState[s.id] ?? "todo";
-                const isNow = s.id === now && st === "todo";
-                return (
-                  <li
-                    key={s.id}
-                    className={`rounded-card flex flex-col gap-3 border p-4 sm:flex-row sm:items-center ${
-                      isNow ? "border-ink bg-white" : "border-line bg-soft"
-                    }`}
-                  >
-                    <span
-                      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[15px] font-black ${
-                        st === "done"
-                          ? "bg-success-bg text-success-text"
-                          : isNow
-                            ? "bg-ink text-white"
-                            : "bg-cream text-ink"
-                      }`}
-                    >
-                      {st === "done" ? "✓" : i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-ink text-[17px] font-bold">
-                        {s.label}
-                        {st === "skipped" && (
-                          <span className="text-muted ml-2 text-[13px] font-semibold">건너뜀</span>
-                        )}
-                        {st === "done" && (
-                          <span className="text-success-text ml-2 text-[13px] font-semibold">
-                            내보냄
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-muted text-[14px] leading-relaxed">{s.note}</p>
-                    </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className={isNow ? BTN_MAIN : BTN}
-                        onClick={() => setEditing(s)}
-                      >
-                        {st === "done" ? "다시 열기" : "작성하기"}
-                      </button>
-                      {st === "todo" ? (
-                        <button
-                          type="button"
-                          className={BTN}
-                          onClick={() => onStepState(s.id, "skipped")}
-                        >
-                          {setup.side === "plaintiff" ? "이미 보냈어요 · 건너뛰기" : "건너뛰기"}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={BTN}
-                          onClick={() => onStepState(s.id, "todo")}
-                        >
-                          되돌리기
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        )}
       </div>
-
-      {editing && (
-        <DocEditor
-          step={editing}
-          matter={data}
-          onClose={() => setEditing(null)}
-          onExported={() => onStepState(editing.id, "done")}
-        />
-      )}
     </div>
   );
 }

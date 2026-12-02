@@ -80,12 +80,15 @@ export function DocEditor({
   matter,
   onClose,
   onExported,
+  embedded = false,
 }: {
   step: DocStep;
   /** 미리 넣을 사실관계가 있는 사건 자료 (없으면 빈 서식) */
   matter: MatterData | null;
   onClose: () => void;
   onExported: () => void;
+  /** 화면 안에 그대로 놓는다 (문서가 주 화면인 배치) — 닫기 버튼이 없고 화면을 덮지 않는다 */
+  embedded?: boolean;
 }) {
   const choices = step.alts ?? (step.kind ? [step.kind] : []);
   const [kind, setKind] = useState<DocumentKind | null>(step.kind);
@@ -154,15 +157,21 @@ export function DocEditor({
 
   return (
     <div
-      className="bg-bg fixed inset-0 z-50 flex flex-col"
-      role="dialog"
-      aria-modal="true"
+      className={
+        embedded
+          ? "border-line bg-bg flex h-[calc(100dvh-150px)] min-h-[560px] flex-col overflow-hidden rounded-[10px] border"
+          : "bg-bg fixed inset-0 z-50 flex flex-col"
+      }
+      role={embedded ? "region" : "dialog"}
+      aria-modal={embedded ? undefined : true}
       aria-label={`${step.label} 편집기`}
     >
       <header className="border-line flex flex-wrap items-center gap-2 border-b bg-white px-4 py-3">
-        <button type="button" onClick={onClose} className={BTN_GHOST}>
-          ← 닫기
-        </button>
+        {!embedded && (
+          <button type="button" onClick={onClose} className={BTN_GHOST}>
+            ← 닫기
+          </button>
+        )}
         <h2 className="font-display text-ink mr-auto text-[18px] font-black">{step.label}</h2>
         <span className="text-muted hidden text-[13px] sm:inline">내보내기</span>
         {RENEWAL_FORMATS.map((f) => (
@@ -178,8 +187,14 @@ export function DocEditor({
         ))}
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className="border-line shrink-0 border-b bg-white p-4 lg:w-[300px] lg:overflow-y-auto lg:border-r lg:border-b-0">
+      <div className={`flex min-h-0 flex-1 flex-col ${embedded ? "xl:flex-row" : "lg:flex-row"}`}>
+        <aside
+          className={`border-line shrink-0 border-b bg-white p-4 ${
+            embedded
+              ? "max-h-[180px] overflow-y-auto xl:max-h-none xl:w-[230px] xl:border-r xl:border-b-0"
+              : "lg:w-[300px] lg:overflow-y-auto lg:border-r lg:border-b-0"
+          }`}
+        >
           {choices.length > 1 && (
             <label className="text-ink block text-[14px] font-bold">
               양식 고르기

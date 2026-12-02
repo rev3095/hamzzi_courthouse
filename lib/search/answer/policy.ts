@@ -8,6 +8,7 @@ import { baseLawName, isCoreLaw, rankDomestic, rankWorld } from "@/lib/search/ra
 import { COUNTRY_CODES } from "@/lib/search/world/types";
 import {
   ANSWER_LIMITS as L,
+  ANSWER_REAL_CASES_ENOUGH,
   type AnswerCase,
   type AnswerCondition,
   type AnswerFocus,
@@ -352,7 +353,32 @@ export function readStoredAnswer(v: unknown): SearchAnswer | null {
     Array.isArray(a.laws.foreign) &&
     !!a.searched &&
     typeof a.createdAt === "string";
-  return ok ? a : null;
+  if (!ok) return null;
+  // 저장한 문장도 보여 줄 때마다 지금의 거르기 규칙으로 다시 거른다 — 규칙을 엄하게 바꾼 뒤에도 예전 문장이 남지 않게
+  // (공개 전 점검 2026-12-03, 법령 쉬운 설명의 screenStored와 같은 기준). 요약이 모두 빠지면 저장본을 쓰지 않는다
+  const { written } = screenWritten(
+    {
+      ...a,
+      conditions: a.conditions.map((c) => ({
+        text: c.text,
+        lawName: c.cite?.lawName,
+        articleNo: c.cite?.articleNo,
+      })),
+    },
+    { allowVirtual: a.cases.length < ANSWER_REAL_CASES_ENOUGH, mode: a.mode },
+  );
+  if (written.summary.length === 0) return null;
+  const kept = new Set(written.conditions.map((c) => c.text));
+  const line = (v: unknown, chars: number) =>
+    typeof v === "string" && v && !bareLineDrop(v, chars) ? v : "";
+  return {
+    ...a,
+    ...written,
+    conditions: a.conditions.filter((c) => kept.has(c.text)),
+    // 모델이 쓴 한 줄(분야·이해한 뜻)도 다시 본다
+    field: line(a.field, L.field),
+    intent: line(a.intent, L.intent),
+  };
 }
 
 /** 저장해 둔 답의 목록(법령·판례)을 새로 찾아 덧붙일 때가 됐는지 — 모델은 다시 부르지 않는다 */

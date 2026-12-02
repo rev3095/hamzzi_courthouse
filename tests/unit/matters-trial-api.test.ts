@@ -75,6 +75,7 @@ const READ_BODY = {
 beforeEach(() => {
   vi.clearAllMocks();
   store.requireMatterUser.mockRejectedValue(new ApiError("UNAUTHENTICATED"));
+  inq.consumeAnonQuestion.mockResolvedValue("ok");
   inq.resolveOwner.mockResolvedValue(OWNER);
   inq.getAnonQuestionsUsed.mockResolvedValue(0);
   mode.aiMode.mockReturnValue("paid");
@@ -126,9 +127,15 @@ describe("F-016 리뉴얼 비로그인 체험: POST /matters/read", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(inq.assertAnonIpAvailable).toHaveBeenCalled();
     expect(rate.assertRateLimit).toHaveBeenCalledWith(MATTER_TRIAL_RATE, expect.anything());
-    // 직접 적은 사연에만 남용 검사를 건다 (증거 목록·문서에서 꺼낸 글은 빼고)
-    expect(guard.assertQuestionAllowed).toHaveBeenCalledTimes(1);
-    expect(guard.assertQuestionAllowed.mock.calls[0][0]).toBe("빌려준 돈을 돌려받지 못했습니다.");
+    // 모든 글에 남용 검사를 건다 — 글 전체는 문서 기준으로, 직접 적은 사연은 증거 목록 앞을 질문 기준으로
+    // (파일 이름은 브라우저가 보내는 값이라 확장자로 검사를 건너뛰지 않는다). 검사에는 가린 글만 간다
+    const checks = guard.assertQuestionAllowed.mock.calls.map((c) => [c[0], c[3]]);
+    expect(checks).toHaveLength(3);
+    expect(checks[0]).toEqual([READ_BODY.texts[0].text, { document: true }]);
+    expect(checks[1]).toEqual(["빌려준 돈을 돌려받지 못했습니다.", {}]);
+    expect(checks[2][1]).toEqual({ document: true });
+    expect(String(checks[2][0])).toContain("소 장");
+    expect(String(checks[2][0])).not.toContain("김가상");
     // 읽기는 하루 질문 횟수를 차감하지 않는다 (차감은 쟁점 정리에서)
     expect(inq.consumeAnonQuestion).not.toHaveBeenCalled();
     // 계정별 횟수는 세지 않는다 (계정이 없다)
@@ -192,6 +199,11 @@ describe("F-016 리뉴얼 비로그인 체험: POST /matters/issues", () => {
     // 쟁점 정리를 마치면 비로그인 하루 질문 1회를 쓴다 (절대 규칙 7)
     expect(inq.consumeAnonQuestion).toHaveBeenCalledTimes(1);
     expect(inq.consumeAnonQuestion.mock.calls[0][0]).toBe("a-1");
+    // 동시에 보낸 요청이 차감에서 한도를 넘으면 결과를 내보내지 않는다
+    inq.consumeAnonQuestion.mockResolvedValueOnce("session_limit");
+    const over = await issues(req("matters/issues", BODY), undefined);
+    expect(over.status).toBe(401);
+    expect(JSON.stringify(await over.json())).not.toContain("issues");
   });
 
   test("사건 번호가 붙었거나 체험 표시가 없으면 401, 모델을 못 부르면 횟수를 쓰지 않고, 모델이 법률 무관으로 보면 경고를 센다", async () => {

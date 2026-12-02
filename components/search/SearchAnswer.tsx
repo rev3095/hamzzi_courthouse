@@ -12,6 +12,7 @@ import {
   ANSWER_REASON_TEXT,
   ANSWER_REUSED_NOTE,
   ANSWER_SOURCE_NOTE,
+  ANSWER_VIRTUAL_NOTICE,
   ANSWER_VIRTUAL_TAG,
   courtCounts,
   lawTree,
@@ -271,67 +272,83 @@ function Conditions({ a, table = false }: { a: Answer; table?: boolean }) {
   );
 }
 
+/**
+ * 실제 판례(법제처 검색 결과)와 AI가 만든 가상 사례는 다른 묶음(<section>)에 둔다 — 법령 쉬운 설명과 같은 기준.
+ * 가상 사례는 실제 판례가 없을 때만, '가상 사례' 제목·안내문·AI 고지와 함께 보인다 (절대 규칙 1·6)
+ */
 function Cases({ a }: { a: Answer }) {
+  const virtual = a.cases.length === 0 && a.virtualCases.length > 0;
   return (
-    <section aria-labelledby="ans-cases">
-      <h3 id="ans-cases" className={H}>
-        실제 사례·판례
-      </h3>
-      {a.cases.length > 0 ? (
-        <>
+    <>
+      <section aria-labelledby="ans-cases">
+        <h3 id="ans-cases" className={H}>
+          실제 사례·판례
+        </h3>
+        {a.cases.length > 0 ? (
+          <>
+            <p className="text-muted mt-1 text-[14px]">
+              법제처 판례 본문 검색에서 찾은 앞쪽 판례예요
+              {a.casesTotal !== null && ` (전체 ${a.casesTotal.toLocaleString("ko-KR")}건)`}. 관련이
+              적은 판례가 섞일 수 있어요.
+            </p>
+            <ul className="mt-3 grid gap-2 lg:grid-cols-2">
+              {a.cases.map((c) => (
+                <li key={c.id}>
+                  <Link
+                    href={`/cases/${c.id}?from=search`}
+                    className="border-line hover:border-gold flex min-h-11 flex-col justify-center rounded-[10px] border bg-white px-4 py-3"
+                  >
+                    <span className="text-ink text-[16px] font-semibold">
+                      {c.caseName || c.caseNo}
+                    </span>
+                    <span className="text-muted text-[13px]">
+                      {[c.court, dotDate(c.decidedAt), c.caseNo].filter(Boolean).join(" · ")}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-muted mt-2 text-[15px]">법제처에서 찾은 판례가 없어요.</p>
+        )}
+      </section>
+      {virtual && (
+        <section aria-labelledby="ans-virtual">
+          <h3 id="ans-virtual" className={H}>
+            가상 사례
+          </h3>
           <p className="text-muted mt-1 text-[14px]">
-            법제처 판례 본문 검색에서 찾은 앞쪽 판례예요
-            {a.casesTotal !== null && ` (전체 ${a.casesTotal.toLocaleString("ko-KR")}건)`}. 관련이
-            적은 판례가 섞일 수 있어요.
+            {ANSWER_VIRTUAL_NOTICE} · {AI_NOTICE}
           </p>
-          <ul className="mt-3 grid gap-2 lg:grid-cols-2">
-            {a.cases.map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={`/cases/${c.id}?from=search`}
-                  className="border-line hover:border-gold flex min-h-11 flex-col justify-center rounded-[10px] border bg-white px-4 py-3"
+          <div
+            className="border-gold-line bg-soft mt-3 rounded-[12px] border-2 border-dashed p-4"
+            data-testid="answer-virtual"
+          >
+            <p className="text-ink text-[14px] font-semibold">
+              법제처에서 찾은 판례가 없어, 이해를 돕는 가상 사례를 보여 드려요.
+            </p>
+            <ul className="mt-3 grid gap-3">
+              {a.virtualCases.map((v, i) => (
+                <li
+                  key={i}
+                  className="border-gold-line rounded-[10px] border border-dashed bg-white p-4"
                 >
-                  <span className="text-ink text-[16px] font-semibold">
-                    {c.caseName || c.caseNo}
-                  </span>
-                  <span className="text-muted text-[13px]">
-                    {[c.court, dotDate(c.decidedAt), c.caseNo].filter(Boolean).join(" · ")}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : a.virtualCases.length > 0 ? (
-        <div
-          className="border-gold-line bg-soft mt-3 rounded-[12px] border-2 border-dashed p-4"
-          data-testid="answer-virtual"
-        >
-          <p className="text-ink text-[14px] font-semibold">
-            법제처에서 찾은 판례가 없어, 이해를 돕는 가상 사례를 보여 드려요.
-          </p>
-          <ul className="mt-3 grid gap-3">
-            {a.virtualCases.map((v, i) => (
-              <li
-                key={i}
-                className="border-gold-line rounded-[10px] border border-dashed bg-white p-4"
-              >
-                <p className="bg-cream text-label w-fit rounded-[6px] px-2 py-0.5 text-[12px] font-semibold">
-                  {ANSWER_VIRTUAL_TAG}
-                </p>
-                <p className="text-ink mt-2 text-[16px] font-bold">{v.title}</p>
-                <p className="text-muted mt-2 text-[13px] font-semibold">이런 상황이라면</p>
-                <p className={BODY}>{v.situation}</p>
-                <p className="text-muted mt-2 text-[13px] font-semibold">법이 보는 부분</p>
-                <p className={BODY}>{v.point}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="text-muted mt-2 text-[15px]">법제처에서 찾은 판례가 없어요.</p>
+                  <p className="bg-cream text-label w-fit rounded-[6px] px-2 py-0.5 text-[12px] font-semibold">
+                    {ANSWER_VIRTUAL_TAG}
+                  </p>
+                  <p className="text-ink mt-2 text-[16px] font-bold">{v.title}</p>
+                  <p className="text-muted mt-2 text-[13px] font-semibold">이런 상황이라면</p>
+                  <p className={BODY}>{v.situation}</p>
+                  <p className="text-muted mt-2 text-[13px] font-semibold">법이 보는 부분</p>
+                  <p className={BODY}>{v.point}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
       )}
-    </section>
+    </>
   );
 }
 

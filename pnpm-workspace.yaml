@@ -1,3 +1,13 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# 공개 전 점검(2026-12-03): korean-law-mcp가 끌고 오는 취약 버전을 같은 주 버전의 고친 판으로 올린다.
+# 서비스는 korean-law-mcp의 lib·tools만 import하고 MCP 서버(express·hono·cross-spawn)는 띄우지 않지만 그래도 맞춰 둔다.
+# kordoc의 zod 3.x(→ 4.x는 주 버전이 달라 덮어쓰지 않음)는 법제처 응답만 읽어 받아들인 위험으로 둔다.
+overrides:
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
+  body-parser@>=2.0.0 <2.4.0: ^2.4.0
+  fast-uri@>=3.0.0 <3.1.9: ^3.1.9
+  hono@<4.13.16: ^4.13.16
+  "@hono/node-server@>=2.0.0 <2.1.6": ^2.1.6
