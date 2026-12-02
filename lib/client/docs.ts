@@ -12,6 +12,10 @@ export function isTextDoc(file: File): boolean {
   return ["hwp", "hwpx", "docx", "pptx", "xlsx", "txt", "md", "csv"].includes(extOf(file.name));
 }
 
+/** 문서 파일 하나의 크기 상한과 압축을 푼 결과의 상한 — 일부러 만든 파일이 탭을 멈추지 않게 (공개 전 점검 2026-12-03) */
+export const DOC_FILE_MAX_BYTES = 50 * 1024 * 1024;
+const INFLATE_MAX_BYTES = 64 * 1024 * 1024;
+
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const source = new ReadableStream<BufferSource>({
     start(c) {
@@ -27,6 +31,10 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
     if (done) break;
     chunks.push(value);
     size += value.length;
+    if (size > INFLATE_MAX_BYTES) {
+      await reader.cancel();
+      throw new Error("too_large");
+    }
   }
   const out = new Uint8Array(size);
   let p = 0;
@@ -147,11 +155,18 @@ function readCfb(buf: Uint8Array) {
   const miniCutoff = u32(buf, 0x38);
   const miniFatStart = u32(buf, 0x3c);
   let difatNext = u32(buf, 0x44);
+  // 일부러 만든 파일이 끝없이 돌거나 큰 배열을 만들지 않게: 파일 안에 있을 수 있는 칸 수까지만 읽는다
+  if (sectorSize !== 512 && sectorSize !== 4096) throw new Error("cfb");
+  const maxSectors = Math.ceil(buf.length / sectorSize);
+  if (fatCount > maxSectors) throw new Error("cfb");
   const sectorOff = (s: number) => (s + 1) * sectorSize;
   const fatSectors: number[] = [];
   for (let i = 0; i < 109 && fatSectors.length < fatCount; i++)
     fatSectors.push(u32(buf, 0x4c + i * 4));
+  const difatSeen = new Set<number>();
   while (fatSectors.length < fatCount && difatNext < 0xfffffffa) {
+    if (difatSeen.has(difatNext) || difatNext >= maxSectors) throw new Error("cfb");
+    difatSeen.add(difatNext);
     const o = sectorOff(difatNext);
     for (let i = 0; i < sectorSize / 4 - 1 && fatSectors.length < fatCount; i++)
       fatSectors.push(u32(buf, o + i * 4));
@@ -162,10 +177,14 @@ function readCfb(buf: Uint8Array) {
     const o = sectorOff(s);
     for (let i = 0; i < sectorSize / 4; i++) fat.push(u32(buf, o + i * 4));
   }
-  const chain = (start: number, table: number[]) => {
+  const chain = (start: number, table: number[], limit = maxSectors) => {
     const out: number[] = [];
-    for (let s = start; s < 0xfffffffa && out.length < 1_000_000; s = table[s] ?? 0xfffffffe)
+    const seen = new Set<number>();
+    for (let s = start; s < 0xfffffffa && out.length < limit; s = table[s] ?? 0xfffffffe) {
+      if (seen.has(s)) break;
+      seen.add(s);
       out.push(s);
+    }
     return out;
   };
   const readChain = (start: number) => {
@@ -198,7 +217,7 @@ function readCfb(buf: Uint8Array) {
   }
   const stream = (e: CfbEntry): Uint8Array => {
     if (e.size < miniCutoff) {
-      const sectors = chain(e.start, miniFat);
+      const sectors = chain(e.start, miniFat, Math.ceil(buf.length / miniSize));
       const out = new Uint8Array(sectors.length * miniSize);
       sectors.forEach((s, i) =>
         out.set(miniStream.subarray(s * miniSize, (s + 1) * miniSize), i * miniSize),
@@ -280,6 +299,7 @@ async function plainText(file: File): Promise<string> {
 /** 문서 파일에서 글을 꺼낸다. 실패하면 이유만 돌려준다 (파일 내용은 담지 않는다) */
 export async function extractDocText(file: File): Promise<TextDocResult> {
   const ext = extOf(file.name);
+  if (file.size > DOC_FILE_MAX_BYTES) return { ok: false, error: "broken" };
   try {
     let text: string;
     if (ext === "txt" || ext === "md" || ext === "csv") text = await plainText(file);

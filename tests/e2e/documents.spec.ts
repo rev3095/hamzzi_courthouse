@@ -248,13 +248,13 @@ test.describe("서식 작성 (관리자 미리보기)", () => {
   });
 });
 
-test("DEC-022 게이트가 닫힌 일반 화면: 서식마다 안내와 공식 서식 링크만 보인다", async ({
+test("DEC-055 문서 작성은 게이트 없이 열려 있다: 서식마다 작성 시작과 공식 서식 링크가 보인다", async ({
   page: p,
 }) => {
   for (const kind of DOCUMENT_KINDS) {
     await p.goto(`/documents/${kind}`);
-    await expect(p.getByText("법률 검토 후 열릴 기능이에요").first()).toBeVisible();
-    await expect(p.getByRole("button", { name: "서식 작성 시작" })).toHaveCount(0);
+    await expect(p.getByRole("button", { name: "서식 작성 시작" })).toBeVisible();
+    await expect(p.getByText("법률 검토 후 열릴 기능이에요")).toHaveCount(0);
     for (const f of DOCUMENT_SPECS[kind].officialForms) {
       await expect(p.getByRole("link", { name: f.name }).first()).toHaveAttribute("href", f.url);
     }

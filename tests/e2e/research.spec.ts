@@ -27,6 +27,9 @@ test("판례 리서치: 검색 → 미리보기 → 보관함", async ({ page })
       json: {
         data: {
           items: ITEMS,
+          totalCount: ITEMS.length,
+          page: 1,
+          pageSize: 20,
           outcome: "grounded",
           searchScopeNote: CASE_SEARCH_NOTE,
           notice: SEARCH_NOTICE,
@@ -60,13 +63,19 @@ test("판례 리서치: 검색 → 미리보기 → 보관함", async ({ page })
     });
   });
 
-  await page.goto("/search");
-  await page.getByRole("link", { name: /판례 리서치 화면으로 보기/ }).click();
+  // '물어보기'는 목록 검색과 함께 AI 답(DEC-076)도 청한다 — 여기서는 목록만 보므로 답은 실패로 돌려준다
+  await page.route("**/api/v1/search-answer", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "SEARCH_UPSTREAM_FAILED", message: "잠시 뒤", requestId: "r" } },
+    }),
+  );
+  await page.goto("/research");
   await expect(page.getByRole("heading", { level: 1, name: "판례 리서치" })).toBeVisible();
 
   await page.getByRole("textbox", { name: "리서치 검색어" }).fill("보증금 반환");
-  await page.getByRole("button", { name: "검색", exact: true }).click();
-  await expect(page.getByTestId("research-count")).toHaveText("3건");
+  await page.getByRole("button", { name: "물어보기", exact: true }).click();
+  await expect(page.getByTestId("research-count")).toHaveText("전체 3건 중 3건");
   expect(queries).toEqual(["보증금 반환"]);
   // 검색어는 주소에 남기지 않는다 (F-007)
   expect(page.url()).not.toContain("%EB%B3%B4%EC%A6%9D");
@@ -84,8 +93,7 @@ test("판례 리서치: 검색 → 미리보기 → 보관함", async ({ page })
     "서울고등법원 2024. 2. 8. 선고 2023나2012345",
   );
 
-  await page.getByRole("checkbox", { name: /대법원/ }).check();
-  await expect(page.getByTestId("research-count")).toHaveText("2/3건");
+  // 법원·기간 거르기는 법제처가 한다(검색 요청 인자) — 화면에서 따로 거르지 않는다
 
   if (process.env.SHOT_DIR) {
     await page.setViewportSize({ width: 1440, height: 900 });
