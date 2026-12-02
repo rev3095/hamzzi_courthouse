@@ -102,6 +102,81 @@ export function Toast({ text }: { text: string | null }) {
   );
 }
 
+/**
+ * 도움이 됐나요? · 답변 문제 알리기 (웹 components/result/Feedback과 같은 API).
+ * Google Play 생성형 AI 정책: 앱 안에서 AI 답변의 문제를 알릴 수 있어야 한다(docs/08 7.3).
+ */
+export function Feedback({
+  resultId,
+  send,
+}: {
+  resultId: string;
+  send: (id: string, helpful: boolean, comment?: string) => Promise<{ ok: boolean }>;
+}) {
+  const [helpful, setHelpful] = useState<boolean | null>(null);
+  const [comment, setComment] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const go = async (h: boolean, c?: string) => {
+    setHelpful(h);
+    setState("sending");
+    const r = await send(resultId, h, c);
+    setState(r.ok ? "sent" : "error");
+  };
+  return (
+    <section className="card soft" aria-label="답변 의견">
+      <h3>도움이 됐나요?</h3>
+      <div className="row gap">
+        {[
+          { v: true, label: "네" },
+          { v: false, label: "아니요 · 문제 알리기" },
+        ].map(({ v, label }) => (
+          <button
+            key={label}
+            className={helpful === v ? "primary sm" : "ghost sm"}
+            aria-pressed={helpful === v}
+            disabled={state === "sending"}
+            onClick={() => void go(v)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {helpful !== null && (
+        <label className="field">
+          <span>더 알려 주실 내용 (선택)</span>
+          <small>
+            틀린 내용·부적절한 표현이 있으면 적어 주세요. 500자 이내, 개인정보는 빼고 적어 주세요.
+            건강·범죄경력처럼 민감한 내용으로 보이는 의견은 저장하지 않아요.
+          </small>
+          <textarea
+            rows={2}
+            maxLength={500}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+          <button
+            className="ghost sm"
+            disabled={state === "sending" || !comment.trim()}
+            onClick={() => void go(helpful, comment.trim())}
+          >
+            의견 보내기
+          </button>
+        </label>
+      )}
+      {state === "sent" && (
+        <p className="muted small" role="status">
+          고마워요. 답변을 고치는 데 쓸게요.
+        </p>
+      )}
+      {state === "error" && (
+        <p className="warn" role="alert">
+          보내지 못했어요. 잠시 뒤에 다시 해 주세요.
+        </p>
+      )}
+    </section>
+  );
+}
+
 const ROMAN = ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ"];
 
 export function sourceLabel(source: string): string {

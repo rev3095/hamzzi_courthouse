@@ -15,12 +15,12 @@ import { READER_NOTICE } from "@/lib/reader/read";
 import { WEB_URL } from "@/lib/reader/source";
 import face from "@/public/mascot/hamzzi-face.webp?url";
 import appVersion from "../app-version.json";
-import { getQuota, getSeeds, type Quota } from "./api";
+import { deleteMyData, errorText, getQuota, getSeeds, type Quota } from "./api";
 import { logout } from "./auth";
 import { EXAMPLES, LIBRARY } from "./library";
 import type { Ctx } from "./nav";
 import { Divider, Icon, Laurel } from "./ornament";
-import { Eyebrow, Notice, Out } from "./ui";
+import { Eyebrow, Notice, Out, Sheet } from "./ui";
 
 const SIZE_KEY = "hz:app:size";
 const SIZES = [
@@ -49,7 +49,7 @@ export function applySize(size: Size) {
 }
 
 const PROMISES = [
-  "법제처에서 확인한 조문·판례만 근거로 보여 드려요.",
+  "법제처에서 조문·판례를 먼저 찾아 근거로 보여 드려요.",
   "이길지 질지, 처벌될지를 말하지 않아요.",
   "기간·비용 숫자를 지어내지 않아요.",
   "질문 원문은 저장하지 않고 가린 문장만 다뤄요.",
@@ -212,6 +212,8 @@ export function MeScreen({ ctx }: { ctx: Ctx }) {
         </button>
       </section>
 
+      {live && <DeleteMine signedIn={signedIn} onDone={() => setQuota(null)} />}
+
       <section className="card">
         <h2>약관과 출처</h2>
         <div className="links">
@@ -236,6 +238,66 @@ export function MeScreen({ ctx }: { ctx: Ctx }) {
         {AI_NOTICE} · {READER_NOTICE}
       </Notice>
     </>
+  );
+}
+
+/**
+ * 내 기록 삭제 (PRD 9.2, 웹 개인정보처리방침 4절과 같은 API·같은 결과).
+ * Google Play 계정 삭제 요건: 앱 안에서 계정 기록 삭제를 요청할 수 있어야 한다(docs/08 7.2).
+ */
+function DeleteMine({ signedIn, onDone }: { signedIn: boolean; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function run() {
+    setBusy(true);
+    const r = await deleteMyData();
+    setBusy(false);
+    setOpen(false);
+    if (!r.ok) {
+      setMsg(`지우지 못했어요. ${errorText(r.error)}`);
+      return;
+    }
+    onDone();
+    setMsg(
+      r.data.status === "received"
+        ? "로그인 전 질문은 지웠고, 계정 기록 삭제 요청을 받았어요. 운영자가 처리해요."
+        : `질문 ${r.data.deletedInquiries ?? 0}건과 그 결과를 지웠어요.`,
+    );
+  }
+
+  return (
+    <section className="card">
+      <h2>내 기록 삭제</h2>
+      <p className="muted small">
+        {signedIn
+          ? "로그인 전에 이 기기에서 보낸 질문은 바로 지우고, Google 계정에 연결된 기록(질문·사건·글)은 삭제 요청으로 접수해 운영자가 처리해요."
+          : "이 기기에서 보낸 질문과 그 결과·피드백을 바로 지워요."}{" "}
+        지워도 오늘 남은 질문 수는 되살아나지 않아요.
+      </p>
+      {msg && (
+        <p role="status" className="muted">
+          {msg}
+        </p>
+      )}
+      <button className="ghost" onClick={() => setOpen(true)} disabled={busy}>
+        {signedIn ? "계정 기록 삭제 요청" : "내 기록 지우기"}
+      </button>
+      {open && (
+        <Sheet title="기록을 지울까요?" onClose={() => setOpen(false)}>
+          <p className="muted">되돌릴 수 없어요.</p>
+          <div className="row end">
+            <button className="ghost" onClick={() => setOpen(false)}>
+              취소
+            </button>
+            <button className="primary danger" disabled={busy} onClick={() => void run()}>
+              지우기
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </section>
   );
 }
 

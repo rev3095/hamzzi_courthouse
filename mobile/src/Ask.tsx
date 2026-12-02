@@ -30,6 +30,7 @@ import {
   type ApiError,
   type Tier,
 } from "./api";
+import { AI_NOTICE } from "@/lib/api/respond";
 import type { Ctx } from "./nav";
 import { Icon } from "./ornament";
 import { Eyebrow, Notice, Sheet } from "./ui";
@@ -350,6 +351,11 @@ export function AttachScreen({
       {stage.kind === "materials" && (
         <section className="card">
           <Eyebrow>읽은 자료 · 확인해 주세요</Eyebrow>
+          <Notice>{AI_NOTICE}</Notice>
+          <p className="muted small">
+            AI가 사진에서 읽은 내용이에요. 날짜와 금액이 사진과 같은지 꼭 확인하고, 틀린 곳은 고쳐
+            주세요.
+          </p>
           <ol className="materials">
             {stage.list.map((m, i) => (
               <li key={i}>
@@ -381,6 +387,11 @@ export function AttachScreen({
       {stage.kind === "casefile" && (
         <section className="card">
           <Eyebrow>서류 개요 · 확인해 주세요</Eyebrow>
+          <Notice>{AI_NOTICE}</Notice>
+          <p className="muted small">
+            AI가 사진에서 읽은 내용이에요. 날짜와 금액이 사진과 같은지 꼭 확인하고, 틀린 곳은 고쳐
+            주세요.
+          </p>
           <p className="muted small">서류 종류: {stage.reading.docTypes.join(", ") || "모름"}</p>
           <label className="field">
             <span>사건 개요</span>

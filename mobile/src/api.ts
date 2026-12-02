@@ -87,6 +87,11 @@ export type Quota = {
   ai?: boolean;
 };
 export const getQuota = () => call<Quota>("/me/quota");
+/** 내 기록 삭제 (PRD 9.2, 웹 /privacy와 같은 API). 비로그인은 바로 지우고, 로그인은 계정 기록 삭제 요청을 접수한다(202) */
+export const deleteMyData = () =>
+  call<{ status: "completed" | "received"; deletedInquiries?: number }>("/me/data", {
+    method: "DELETE",
+  });
 
 type Created = {
   id: string;
@@ -123,6 +128,13 @@ export const analyze = (
     },
     120_000,
   );
+
+/** 답변 의견·문제 신고 (웹 Feedback과 같은 API, 결과마다 1건·다시 보내면 덮어씀). 의견은 서버가 가린 뒤 저장한다 */
+export const sendFeedback = (resultId: string, helpful: boolean, comment?: string) =>
+  post<null>(`/results/${encodeURIComponent(resultId)}/feedback`, {
+    helpful,
+    ...(comment && { comment }),
+  });
 
 // ── 판례·법령 탐색 (F-003·F-004, DEC-029) ─────────────────────
 export type CaseRef = {

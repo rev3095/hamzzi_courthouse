@@ -29,6 +29,7 @@
     "app:bump": "node mobile/release.mjs bump",
     "app:sync": "node mobile/release.mjs sync",
     "app:apk": "node mobile/release.mjs apk",
+    "app:changed": "node mobile/release.mjs changed",
     "reader:score": "vitest run lib/reader/accuracy.test.ts"
   },
   "dependencies": {

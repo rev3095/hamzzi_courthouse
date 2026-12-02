@@ -1,0 +1,97 @@
+# 햄찌법원 Android 앱 (Capacitor, DEC-048) — docs/08 3.4
+# - check: main에 푸시될 때마다 "앱 안 코드가 바뀌어 새 AAB가 필요한가"를 작업 요약에 적는다(pnpm app:changed). 비밀값 없음.
+# - build: app-v* 태그를 올리거나 손으로 실행하면 디버그 APK·AAB를 만들어 산출물로 올린다.
+#   저장소 비밀값이 있으면 업로드 키로 서명하고(ANDROID_KEYSTORE_BASE64·ANDROID_KEYSTORE_PASSWORD·ANDROID_KEY_PASSWORD),
+#   PLAY_SERVICE_ACCOUNT_JSON까지 있으면 Play Console 내부 테스트 트랙에 '초안'으로 올린다(출시는 사람이 Console에서 누른다).
+#   비밀값이 없으면 서명 전 AAB만 만든다.
+name: App
+
+on:
+  push:
+    branches: [main]
+    tags: ["app-v*"]
+    paths: ["mobile/**", "lib/**", "public/**", "package.json", "pnpm-lock.yaml", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 마지막 app-v* 태그와 비교한다
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 앱 다시 빌드가 필요한가
+        run: |
+          {
+            echo '### 앱(Android) 업데이트 필요 여부'
+            echo '```'
+            pnpm --silent app:changed 2>&1 | grep -v '^>' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    if: startsWith(github.ref, 'refs/tags/app-v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - run: pnpm install --frozen-lockfile
+      - name: 업로드 키 준비 (비밀값이 있을 때만)
+        if: env.HAS_KEY == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > mobile/upload-keystore.jks
+          printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' "$STORE_PW" "$KEY_PW" > mobile/keystore.properties
+      - run: pnpm app:version
+      - run: pnpm app:apk
+      - name: 키 파일 지우기
+        if: always()
+        run: rm -f mobile/upload-keystore.jks mobile/keystore.properties
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hamzzi-app-${{ github.ref_name }}
+          path: |
+            mobile/out/*.apk
+            mobile/out/*.aab
+          retention-days: 30
+      - name: Play 내부 테스트에 초안으로 올리기 (비밀값이 있을 때만)
+        if: env.HAS_KEY == 'true' && env.HAS_PLAY == 'true' && startsWith(github.ref, 'refs/tags/app-v')
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.vercel.hamzzi_courthouse.twa
+          releaseFiles: mobile/out/*-upload.aab
+          track: internal
+          status: draft
+          whatsNewDirectory: mobile/whatsnew

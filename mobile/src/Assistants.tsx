@@ -19,11 +19,11 @@ import type { ArchiveItem } from "@/lib/assistants/archive";
 import { DOC_STAGE_LABEL, SIDE_LABEL, type ArchiveSide } from "@/lib/assistants/archive-scenarios";
 import type { DemoAnalysisResult } from "@/lib/citations/policy";
 import { MAX_INPUT_CHARS } from "@/lib/inquiries/policy";
-import { confirmPii, errorText, type ApiError } from "./api";
+import { confirmPii, errorText, sendFeedback, type ApiError } from "./api";
 import { analyzeWithAssistant, createAssistantInquiry, loadArchive } from "./api-assistants";
 import type { Ctx } from "./nav";
 import { Icon } from "./ornament";
-import { AnswerView, Eyebrow, Notice, Sheet, sourceLabel } from "./ui";
+import { AnswerView, Eyebrow, Feedback, Notice, Sheet, sourceLabel } from "./ui";
 import "./assistants.css";
 
 // ── 아이콘 (웹 components/assistants/AssistantIcon과 같은 선 아이콘) ────────
@@ -65,8 +65,8 @@ export function AssistantsScreen({ ctx }: { ctx: Ctx }) {
         <Eyebrow>전문 에이전트</Eyebrow>
         <h1>분야를 아는 에이전트에게 물어보세요</h1>
         <p className="muted">
-          일반 질문과 같은 방식으로 법령·판례를 찾아 근거를 확인한 문단만 보여 드려요. 분야마다 먼저
-          보는 조문과 사례 판례가 달라요.
+          일반 질문과 같은 방식으로 법제처에서 법령·판례를 먼저 찾아 근거와 함께 답해요. 분야마다
+          먼저 보는 조문과 사례 판례가 달라요.
         </p>
       </section>
       <ul className="as-list">
@@ -103,6 +103,7 @@ type Turn = {
   question: string;
   status: "analyzing" | "done" | "error";
   result?: DemoAnalysisResult;
+  resultId?: string;
   error?: ApiError;
 };
 
@@ -162,7 +163,8 @@ function AssistantBody({ ctx, id, onBack }: { ctx: Ctx; id: AssistantId; onBack:
     setTurns((ts) => [...ts, { id: inquiryId, question: masked, status: "analyzing" }]);
     const r = await analyzeWithAssistant(inquiryId, id);
     if (!alive.current) return;
-    if (r.ok) update(inquiryId, { status: "done", result: r.data.result });
+    if (r.ok)
+      update(inquiryId, { status: "done", result: r.data.result, resultId: r.data.resultId });
     else update(inquiryId, { status: "error", error: r.error });
   };
 
@@ -405,7 +407,10 @@ function TurnView({ ctx, assistant, turn }: { ctx: Ctx; assistant: AssistantId; 
           </div>
         )}
         {turn.status === "done" && turn.result && (
-          <Answer ctx={ctx} assistant={assistant} result={turn.result} />
+          <>
+            <Answer ctx={ctx} assistant={assistant} result={turn.result} />
+            {turn.resultId && <Feedback resultId={turn.resultId} send={sendFeedback} />}
+          </>
         )}
       </div>
     </div>
@@ -639,7 +644,9 @@ function SidePoints({ title, side }: { title: string; side: ArchiveItem["civil"]
           {side.points.map((p, i) => (
             <li key={i}>
               <p>{p.text}</p>
-              {p.check === "verified" && <p className="as-src">근거 확인 · {sourceLabel(p.source)}</p>}
+              {p.check === "verified" && (
+                <p className="as-src">근거 확인 · {sourceLabel(p.source)}</p>
+              )}
             </li>
           ))}
         </ol>

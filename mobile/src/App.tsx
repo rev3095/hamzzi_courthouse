@@ -24,6 +24,7 @@ import {
   errorText,
   getQuota,
   probe,
+  sendFeedback,
   type Analyzed,
   type ApiError,
   type Quota,
@@ -41,8 +42,9 @@ import { BotScreen, MeScreen } from "./Me";
 import { bindBackButton, bindKeyboard } from "./native";
 import { tabOf, type Ctx, type Net, type Screen, type TabKey } from "./nav";
 import { useOnline } from "./online";
+import { STORE_URL, checkUpdate, type UpdateState } from "./update";
 import { Divider, Icon, Laurel, Pediment } from "./ornament";
-import { AnswerView, Eyebrow, Notice, Out, PlanView, Sheet, Toast } from "./ui";
+import { AnswerView, Eyebrow, Feedback, Notice, Out, PlanView, Sheet, Toast } from "./ui";
 import { DeepMapView, GuideView, MaterialsView, SidePicker } from "./views";
 
 /** 질문창 글자 수. 더 긴 사연은 DeepSearch 양식(칸 나눠 쓰기)이나 서류 분석으로 */
@@ -116,6 +118,18 @@ export function App() {
   }, [online]);
 
   const state: Net = online ? net : "preview";
+
+  // 새 버전·업데이트 필요 안내 (docs/08 3.4). 웹의 /app-status.json이 정한다
+  const [update, setUpdate] = useState<UpdateState>(null);
+  const [hideUpdate, setHideUpdate] = useState(false);
+  useEffect(() => {
+    if (state !== "live") return;
+    let on = true;
+    void checkUpdate().then((u) => on && setUpdate(u));
+    return () => {
+      on = false;
+    };
+  }, [state]);
 
   // 로그인 상태는 서버(GET /me/quota)가 정한다. 앱 로그인이 끝나면 바뀐 값을 받는다
   useEffect(() => {
@@ -225,6 +239,26 @@ export function App() {
       </div>
 
       <main>
+        {update && !(update.kind === "available" && hideUpdate) && (
+          <section className="webcall" role="status">
+            <div>
+              <b>{update.kind === "required" ? "앱 업데이트가 필요해요" : "새 버전이 있어요"}</b>
+              <p>
+                {update.kind === "required"
+                  ? `서버가 바뀌어 이 버전에서는 일부 기능이 맞지 않을 수 있어요. ${update.versionName}으로 업데이트해 주세요.`
+                  : `${update.versionName} 버전을 Play 스토어에서 받을 수 있어요.`}
+              </p>
+            </div>
+            <Out href={STORE_URL} online={online} className="primary sm">
+              업데이트
+            </Out>
+            {update.kind === "available" && (
+              <button className="textbtn" onClick={() => setHideUpdate(true)}>
+                닫기
+              </button>
+            )}
+          </section>
+        )}
         {screen.name === "home" && <Home ctx={ctx} draft={draft} setDraft={setDraft} />}
         {screen.name === "read" && (
           <ReadScreen key={`${stack.length}:${screen.question}`} ctx={ctx} screen={screen} />
@@ -819,6 +853,7 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
                 {aiResult.mode === "search_only" ? " · AI 답변 없이 검색 결과만" : ""}
               </Notice>
               <AnswerView result={aiResult} online={ctx.online} />
+              {ai.kind === "done" && <Feedback resultId={ai.data.resultId} send={sendFeedback} />}
             </>
           )}
         </section>
