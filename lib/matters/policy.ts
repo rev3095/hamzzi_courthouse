@@ -584,6 +584,77 @@ export function maskNamesOf(data: MatterData, extra: string[] = []): string[] {
   return [...new Set([...names, ...extra])].slice(0, 120);
 }
 
+/**
+ * 비로그인 체험용: 판독 결과에서 개인 이름을 "인물 A" 꼴로 바꾼다 (이름 표시 예외는 로그인 계정 전용 — 절대 규칙 4).
+ * 개인(person)과 사람 이름 꼴인 당사자의 이름을 모아, 당사자·관계·사실·요구·조항·서류 요지의 모든 글에서 바꾼다.
+ * 띄어 쓴 표기("김 가상")도 같은 이름으로 본다. 그 뒤 모든 글 칸을 모델로 보낼 때와 같은 가리기(scanInput + maskMore —
+ * 성씨 조각·관계어 뒤 이름 꼴·남은 번호)에 한 번 더 통과시켜 당사자 목록에 없는 이름을 줄인다.
+ */
+export function maskReadingNames(reading: MatterReading): MatterReading {
+  const names = [
+    ...new Set(
+      reading.parties
+        .filter((p) => p.kind === "person" || looksLikePersonName(p.name))
+        .map((p) => p.name.trim())
+        .filter((n) => n.length >= 2),
+    ),
+  ];
+  const label = new Map(
+    names.map((n, i) => [n, `인물 ${i < 26 ? String.fromCharCode(65 + i) : String(i + 1)}`]),
+  );
+  // 긴 이름부터 바꾼다 (짧은 이름이 긴 이름의 일부일 때)
+  const ordered = [...names].sort((a, b) => b.length - a.length);
+  const spaced = (n: string) =>
+    new RegExp(
+      [...n.replace(/\s+/g, "")]
+        .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("\\s*"),
+      "g",
+    );
+  const m = (s: string) =>
+    maskForModel(
+      ordered.reduce((t, n) => t.replace(spaced(n), label.get(n)!), s),
+      [],
+    ).text;
+  return {
+    doc: {
+      type: m(reading.doc.type),
+      title: m(reading.doc.title),
+      date: m(reading.doc.date),
+      gist: m(reading.doc.gist),
+    },
+    parties: reading.parties.map((p) => ({
+      ...p,
+      name: m(p.name),
+      role: m(p.role),
+      note: m(p.note),
+    })),
+    relations: reading.relations.map((r) => ({
+      from: m(r.from),
+      to: m(r.to),
+      label: m(r.label),
+    })),
+    facts: reading.facts.map((f) => ({ when: m(f.when), what: m(f.what) })),
+    demands: reading.demands.map((d) => ({ what: m(d.what), due: m(d.due) })),
+    clauses: reading.clauses.map((c) => ({ ...c, ref: m(c.ref), gist: m(c.gist) })),
+  };
+}
+
+/** 본문 { text, personNames? } — 비로그인 체험의 쟁점 정리 (저장된 사건이 없어 matterId를 받지 않는다) */
+export function parseTrialTextRequest(
+  body: unknown,
+  maxChars: number,
+): { text: string; personNames: string[] } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (typeof b.text !== "string") throw invalid("text", "type");
+  if (!b.text.trim()) throw new ApiError("EMPTY_INPUT");
+  if (b.text.length > maxChars) throw invalid("text", "too_long");
+  const names = Array.isArray(b.personNames)
+    ? b.personNames.filter((n): n is string => typeof n === "string" && n.length <= 40).slice(0, 60)
+    : [];
+  return { text: b.text, personNames: names };
+}
+
 /** 사건 번호 (본문 matterId) — 가릴 이름을 서버가 모으는 데 쓴다 */
 export function parseMatterId(body: unknown): string {
   const id = ((body ?? {}) as Record<string, unknown>).matterId;

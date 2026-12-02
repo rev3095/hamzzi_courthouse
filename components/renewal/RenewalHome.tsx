@@ -3,8 +3,10 @@
 // ① 민사·형사(하나 또는 둘 다) ② 원고·피고(한쪽만) → 자동으로 진행 방향을 정한다.
 //   원고: 사실관계 적기 + 증거 → 시간축·사건 정리 → 내용증명부터 문서 작성(이미 보낸 문서는 건너뛰기)
 //   피고: 받은 문서·자료 올리기(압축은 이 기기에서 풀기) → 읽고 정리 → 쟁점·대응 → 답변 문서 작성
-// AI는 기존 사건 진행 경로만 쓴다(읽기 /matters/read, 쟁점 정리 /matters/issues — 모두 Haiku, 로그인·횟수·예산 규칙 그대로).
-// 새 AI 경로를 만들지 않는다. 사건 자료는 내 계정의 사건으로 저장돼 기존 '사건' 화면에서도 보인다.
+// AI는 기존 사건 진행 경로만 쓴다(읽기 /matters/read, 쟁점 정리 /matters/issues — 모두 Haiku, 횟수·예산 규칙 그대로).
+// 새 AI 경로를 만들지 않는다. 로그인하면 사건 자료가 내 계정의 사건으로 저장돼 기존 '사건' 화면에서도 보인다.
+// 로그인하지 않으면 체험이다(2026-12-03 사용자 결정): 서버·브라우저 저장소 어디에도 저장하지 않고 화면 메모리에만 두며,
+// 개인 이름은 서버가 "인물 A" 꼴로 바꿔 준다 (이름을 남기는 예외는 로그인 계정 전용 — 절대 규칙 4).
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeepPlan } from "@/lib/ai/deep-policy";
 import { isSignedIn } from "@/lib/client/api";
@@ -26,6 +28,7 @@ import {
   newId,
   type MatterData,
 } from "@/lib/matters/model";
+import { maskNamesOf } from "@/lib/matters/policy";
 import {
   EMPTY_SETUP,
   SIDES,
@@ -67,7 +70,22 @@ type Case = {
   steps: Record<string, StepState>;
   done: string[];
   sample: boolean;
+  /** 로그인하지 않은 체험 — 저장하지 않는다 */
+  trial: boolean;
 };
+
+/** 체험에서 더 올 수 있는 거절 (하루 횟수·남용 검사) */
+function errorText(code: string, reason?: unknown): string {
+  if (code === "LOGIN_REQUIRED") {
+    return "오늘 로그인 없이 쓸 수 있는 횟수를 다 썼어요. 로그인하면 이어서 쓸 수 있어요.";
+  }
+  if (code === "RATE_LIMITED" && reason !== "matter_ai_daily") {
+    return "로그인 없이 해 볼 수 있는 횟수를 다 썼거나 요청이 많아요. 시간이 지난 뒤 다시 하거나 로그인해 주세요.";
+  }
+  if (code === "OFF_TOPIC") return "법률 문제와 관련된 사실관계를 적어 주세요.";
+  if (code === "REPETITIVE_INPUT") return "같은 내용이 되풀이돼 있어요. 겹치는 부분을 지워 주세요.";
+  return matterErrorText(code, reason);
+}
 
 const check = (on: boolean) =>
   `rounded-card flex min-h-[76px] cursor-pointer items-start gap-3 border-2 bg-white p-4 text-left transition ${
@@ -89,7 +107,7 @@ export function RenewalHome() {
   const [tab, setTab] = useState<BoardTab>("overview");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [modal, setModal] = useState<"login" | "consent" | null>(null);
+  const [modal, setModal] = useState<"consent" | null>(null);
   const [issuesBusy, setIssuesBusy] = useState(false);
   const [issuesError, setIssuesError] = useState<string | null>(null);
   const [recent, setRecent] = useState<LocalCase[]>([]);
@@ -162,6 +180,7 @@ export function RenewalHome() {
       steps: {},
       done: [],
       sample: true,
+      trial: false,
     });
     setTab("timeline");
     setPhase("board");
@@ -191,6 +210,7 @@ export function RenewalHome() {
       steps: c.steps,
       done: c.done,
       sample: false,
+      trial: false,
     });
     setTab("overview");
     setPhase("board");
@@ -198,7 +218,6 @@ export function RenewalHome() {
 
   const submit = () => {
     setError(null);
-    if (!signedIn) return setModal("login");
     if (!fitsOneRead(narrative, readableOf(intake.items))) {
       return setError(
         "적은 글과 함께 보낼 때는 사진·PDF를 하나 덜 올릴 수 있어요. 자료를 하나 빼 주세요.",
@@ -210,7 +229,7 @@ export function RenewalHome() {
     setModal("consent");
   };
 
-  /** 동의 뒤: 판독 1회(Haiku) → 사건 만들기 → 정리판 */
+  /** 동의 뒤: 판독 1회(Haiku) → (로그인했으면) 사건 만들기 → 정리판 */
   const organize = async () => {
     if (!isReady(setup)) return;
     setModal(null);
@@ -228,10 +247,11 @@ export function RenewalHome() {
         list,
         ready.map((i) => i.prepared!),
       ),
+      { trial: !signedIn },
     );
     if (!read.ok) {
       setBusy(null);
-      return setError(matterErrorText(read.error.code, read.error.details?.reason));
+      return setError(errorText(read.error.code, read.error.details?.reason));
     }
     if (!read.data.reading) {
       setBusy(null);
@@ -257,21 +277,23 @@ export function RenewalHome() {
       }));
     data = { ...data, docs: [...data.docs, ...evidence].slice(-MATTER_LIMITS.docs) };
     const title = matterTitleOf(setup);
-    const created = await createMatter(title, data);
+    // 로그인하지 않았으면 저장하지 않고 화면에만 둔다 (체험)
+    const created = signedIn ? await createMatter(title, data) : null;
     setBusy(null);
-    if (!created.ok) {
+    if (created && !created.ok) {
       return setError(matterErrorText(created.error.code, created.error.details?.reason));
     }
     const next: Case = {
-      id: created.data.id,
+      id: created ? created.data.id : null,
       title,
       setup: { tracks: setup.tracks, side: setup.side },
-      data: created.data.data,
+      data: created ? created.data.data : data,
       plan: null,
       unknowns: [],
       steps: {},
       done: [],
       sample: false,
+      trial: !created,
     };
     setCurrent(next);
     remember(next);
@@ -279,22 +301,23 @@ export function RenewalHome() {
     setNarrative("");
     setTab(setup.side === "plaintiff" ? "timeline" : "issues");
     setPhase("board");
-    setSaveState("saved");
+    setSaveState(created ? "saved" : null);
     window.scrollTo({ top: 0 });
   };
 
   /** 쟁점 정리 (Haiku 고정, 사건 정리판 포함) */
   const runIssues = async () => {
     const c = current;
-    if (!c?.id || c.sample) return;
+    if (!c || c.sample || (!c.id && !c.trial)) return;
     setIssuesBusy(true);
     setIssuesError(null);
-    const r = await organizeIssues(c.id, composeIssueText(c.data, 3_000), [], {
+    // 체험은 저장된 사건이 없어 서버가 이름을 모으지 못한다 — 화면에 있는 개인 이름을 가릴 목록으로 함께 보낸다
+    const r = await organizeIssues(c.id, composeIssueText(c.data, 3_000), maskNamesOf(c.data), {
       tier: "light",
       plan: true,
     });
     setIssuesBusy(false);
-    if (!r.ok) return setIssuesError(matterErrorText(r.error.code, r.error.details?.reason));
+    if (!r.ok) return setIssuesError(errorText(r.error.code, r.error.details?.reason));
     if (!r.data.ai.used) return setIssuesError(aiSkipText(r.data.ai.reason));
     if (r.data.issues.length === 0) {
       return setIssuesError("쟁점을 찾지 못했어요. 사실관계를 조금 더 적은 뒤 다시 해 주세요.");
@@ -334,38 +357,17 @@ export function RenewalHome() {
 
   const modals = (
     <>
-      {modal === "login" && (
-        <Modal title="로그인하고 정리하기" onClose={() => setModal(null)}>
-          <p className="text-ink text-[15px] leading-relaxed">
-            정리한 내용은 내 계정의 사건으로 저장돼요. 그래서 읽고 정리하기는 Google 로그인 뒤에 할
-            수 있어요.
-          </p>
-          <p className="text-muted mt-2 text-[14px] leading-relaxed">
-            로그인하면 이 화면이 새로 열려요. 적은 글은 미리 복사해 두세요 — 올린 파일은 다시 골라야
-            해요.
-          </p>
-          <div className="mt-5 flex flex-col gap-2">
-            <button
-              type="button"
-              className={BTN_MAIN}
-              disabled={!GOOGLE_LOGIN_ENABLED}
-              onClick={() => void signInWithGoogle("/")}
-            >
-              {GOOGLE_LOGIN_ENABLED ? "Google로 로그인" : "로그인 준비 중"}
-            </button>
-            <button type="button" className={BTN} onClick={() => setModal(null)}>
-              닫기
-            </button>
-          </div>
-        </Modal>
-      )}
       {modal === "consent" && (
         <Modal title="보내기 전에 확인해 주세요" onClose={() => setModal(null)}>
           <PhotoConsent
             notes={[
               "적은 글과 올린 자료를 AI에게 한 번 보내 읽고 정리해요. 사진·PDF는 그대로, 문서와 적은 글은 연락처·등록번호 같은 개인정보를 가린 뒤 보내요.",
-              "사진·파일 원본과 적은 글 원문은 저장하지 않아요. 읽어서 정리한 내용만 내 계정의 사건에 저장돼요.",
-              "본인 사건 정리라 자료에 적힌 이름은 정리 결과에 남아요. 연락처·등록번호·계좌·주소는 가려요.",
+              signedIn
+                ? "사진·파일 원본과 적은 글 원문은 저장하지 않아요. 읽어서 정리한 내용만 내 계정의 사건에 저장돼요."
+                : "로그인하지 않은 체험이라 아무것도 저장하지 않아요. 정리한 내용은 이 화면에만 있고, 화면을 닫거나 새로 고치면 사라져요.",
+              signedIn
+                ? "본인 사건 정리라 자료에 적힌 이름은 정리 결과에 남아요. 연락처·등록번호·계좌·주소는 가려요."
+                : "체험에서는 당사자로 읽힌 사람 이름을 '인물 A'처럼 바꿔서 보여 줘요(문장 속 이름이 다 걸러지지 않을 수 있어요). 연락처·등록번호·계좌·주소도 가려요.",
             ]}
             sendLabel="사진·PDF·문서와 적은 글을 AI에게 보내 읽는 데 동의합니다 (사진·PDF에는 이름·주소가 가려지지 않은 채 들어 있어요)"
             sensitiveLabel="자료에 든 건강·범죄경력 같은 민감정보 처리에 동의합니다"
@@ -389,18 +391,34 @@ export function RenewalHome() {
             <span className="text-muted text-[13px]" role="status">
               {current.sample
                 ? SAMPLE_NOTICE
-                : saveState === "saving"
-                  ? "저장하는 중…"
-                  : saveState === "failed"
-                    ? "저장하지 못했어요. 잠시 뒤 다시 고쳐 주세요."
-                    : saveState === "saved"
-                      ? "내 계정의 사건에 저장됨"
-                      : ""}
+                : current.trial
+                  ? "체험 중 · 저장되지 않아요"
+                  : saveState === "saving"
+                    ? "저장하는 중…"
+                    : saveState === "failed"
+                      ? "저장하지 못했어요. 잠시 뒤 다시 고쳐 주세요."
+                      : saveState === "saved"
+                        ? "내 계정의 사건에 저장됨"
+                        : ""}
             </span>
           </div>
+          {current.trial && (
+            <div className="rounded-card border-line mt-3 flex flex-wrap items-center justify-between gap-3 border bg-white px-4 py-3">
+              <p className="text-ink text-[14px] leading-relaxed">
+                로그인하지 않은 체험이에요. 이 화면을 닫거나 새로 고치면 정리한 내용이 사라지고,
+                사람 이름은 &lsquo;인물 A&rsquo;처럼 바뀌어 보여요. 로그인하면 내 계정에 저장하고
+                이름도 그대로 볼 수 있어요.
+              </p>
+              {GOOGLE_LOGIN_ENABLED && (
+                <button type="button" className={BTN} onClick={() => void signInWithGoogle("/")}>
+                  Google로 로그인
+                </button>
+              )}
+            </div>
+          )}
           <div className="mt-3">
             <RenewalBoard
-              key={current.id ?? "sample"}
+              key={current.id ?? (current.trial ? "trial" : "sample")}
               setup={current.setup}
               data={current.data}
               plan={current.plan}
@@ -533,7 +551,7 @@ export function RenewalHome() {
         <p className="text-muted mt-3 text-[13px] leading-relaxed">
           {signedIn
             ? "정리한 내용은 내 계정의 사건으로 저장돼요."
-            : "읽고 정리하기는 Google 로그인 뒤에 할 수 있어요. 예시는 로그인 없이 볼 수 있어요."}{" "}
+            : "로그인 없이도 해 볼 수 있어요(체험). 체험은 저장되지 않고 하루에 해 볼 수 있는 횟수가 적어요. 로그인하면 내 계정에 저장돼요."}{" "}
           문서 작성·내보내기는 이 기기 안에서만 이뤄져요.
         </p>
         {error && (

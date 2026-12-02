@@ -1,4 +1,5 @@
-// POST /api/v1/matters/read — 사건 진행: 서류 사진 읽기 (F-016 AC2, DEC-053, API.md). 로그인 사용자만.
+// POST /api/v1/matters/read — 사건 진행: 서류 사진 읽기 (F-016 AC2, DEC-053, API.md). 로그인 사용자 + 비로그인 체험(리뉴얼 화면, 2026-12-03).
+// 비로그인 체험: 하루 질문 횟수를 다 썼는지·같은 네트워크 하루 체험 횟수·남용 검사를 먼저 거치고, 결과의 개인 이름은 "인물 A" 꼴로 바꿔 준다(저장 없음).
 // 본문 { images, consent: { images: true, sensitive: true } } — 서류 분석(F-015)과 같은 검증·동의를 쓴다.
 // 사진은 이 호출 한 번에만 모델로 가고 저장·로그하지 않는다. 결과도 여기서 저장하지 않는다 — 화면이 사건 자료에 합친 뒤 저장한다.
 // 본인 사건의 정리라 서류에 적힌 이름은 결과에 남긴다(사용자 결정, DEC-053). 연락처·등록번호 꼴은 가린다.
@@ -10,24 +11,47 @@ import { AI_NOTICE, ok } from "@/lib/api/respond";
 import { readJson, withRoute } from "@/lib/api/route";
 import { CASEFILE_LIMITS, parseReadRequest } from "@/lib/casefile/policy";
 import { runMatterAi } from "@/lib/matters/ai-gate";
-import { requireMatterUser } from "@/lib/matters/store";
+import { maskReadingNames } from "@/lib/matters/policy";
+import { assertTrialTextAllowed, hitTrialRate, matterCaller } from "@/lib/matters/trial";
+import { EVIDENCE_LIST_HEAD } from "@/lib/renewal/flow";
 
 /** 사진 올리기 + 읽기 1회 (시간 한도 80초) + 서류 속 조문·사건번호 법제처 재조회 (시간 한도 25초) */
 export const maxDuration = 120;
 
 export const POST = withRoute(async (req, _ctx, scope) => {
-  const user = await requireMatterUser(scope);
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > CASEFILE_LIMITS.maxTotalChars + 100_000) {
     throw new ApiError("VALIDATION_ERROR", { fields: ["images"], reason: "too_large" });
   }
-  const { images, texts } = parseReadRequest(await readJson(req));
-  const r = await runMatterAi(user, MATTER_READ_WEIGHT, () => readMatterDocs({ images, texts }));
+  const body = await readJson<Record<string, unknown>>(req);
+  // 비로그인은 본문에 trial: true(리뉴얼 화면)가 있을 때만 체험으로 받는다 — 없으면 전처럼 401
+  const caller = await matterCaller(scope, req.headers, body?.trial === true);
+  const { images, texts } = parseReadRequest(body);
+  if (caller.trial) {
+    // 직접 적은 글은 유료 모델 전에 남용 검사를 건다 (절대 규칙 9). 뒤에 붙은 증거 목록(같은 꼴의 줄)은 빼고 본다.
+    // 문서에서 꺼낸 글은 서식 반복이 많아 걸지 않는다 — 그 길은 하루 체험 횟수와 판독 상한으로 묶인다
+    for (const t of texts) {
+      const own = t.name === "txt" ? t.text.split(EVIDENCE_LIST_HEAD)[0].trim() : "";
+      if (own) await assertTrialTextAllowed(own, caller.owner, req.headers);
+    }
+    await hitTrialRate(caller.owner, req.headers);
+  }
+  const r = await runMatterAi(
+    caller.user,
+    MATTER_READ_WEIGHT,
+    () => readMatterDocs({ images, texts }),
+    { rateChecked: caller.trial },
+  );
   const ai =
     r.skipped ??
     (r.out.ok ? { used: true as const } : { used: false as const, reason: r.out.reason });
   const done = !r.skipped && r.out.ok ? r.out : null;
-  const reading = done?.reading ?? null;
+  // 이름을 남기는 예외(DEC-053)는 로그인 계정 전용이다 — 체험 결과는 개인 이름을 바꿔서 내보낸다
+  const reading = done?.reading
+    ? caller.trial
+      ? maskReadingNames(done.reading)
+      : done.reading
+    : null;
   const res = ok(
     { reading, citations: done?.citations ?? null, ai, notice: reading ? AI_NOTICE : null },
     scope.requestId,

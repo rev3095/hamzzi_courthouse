@@ -171,11 +171,14 @@ export const EVIDENCE_KINDS = [
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 export const EVIDENCE_NOTE_CHARS = 80;
 
+/** 증거 목록 글의 첫 줄 — 서버가 이 줄 앞까지만(직접 적은 사연) 남용 검사를 건다 */
+export const EVIDENCE_LIST_HEAD = "아래는 함께 붙인 증거 자료의 목록입니다(붙인 순서).";
+
 /** 증거 목록을 판독에 함께 보내는 글로 (파일 이름은 보내지 않는다 — 사람 이름이 들어 있을 수 있다) */
 export function evidenceListText(items: readonly { kind: string; note: string }[]): string {
   if (items.length === 0) return "";
   return [
-    "아래는 함께 붙인 증거 자료의 목록입니다(붙인 순서).",
+    EVIDENCE_LIST_HEAD,
     ...items.map((e, i) => `${i + 1}. ${e.kind}${e.note.trim() ? ` — ${e.note.trim()}` : ""}`),
   ].join("\n");
 }

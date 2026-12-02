@@ -52,9 +52,11 @@ export type MatterReadResult = {
   notice: string | null;
 };
 /** 화면에서 사진 전송·민감정보 처리 두 항목을 모두 동의한 뒤에만 부른다 */
-export const readMatterDocs = async (images: PreparedImage[]) =>
+export const readMatterDocs = async (images: PreparedImage[], options: { trial?: boolean } = {}) =>
   post<MatterReadResult>("/api/v1/matters/read", {
     ...(await attachmentBody(images)),
+    // 리뉴얼 화면의 비로그인 체험 — 이 표시가 없으면 비로그인 요청은 401이다
+    ...(options.trial && { trial: true }),
     consent: { images: true, sensitive: true },
   });
 
@@ -71,13 +73,13 @@ export type IssuesResult = {
  * options.tier를 주면 이 기기에서 고른 단계 대신 그 단계로, options.plan이면 사건 정리판을 함께 받는다 (리뉴얼 화면).
  */
 export const organizeIssues = (
-  matterId: string,
+  matterId: string | null,
   text: string,
   personNames: string[],
   options: { tier?: TierId; plan?: boolean } = {},
 ) =>
   post<IssuesResult>("/api/v1/matters/issues", {
-    matterId,
+    ...(matterId ? { matterId } : { trial: true }),
     text,
     personNames,
     tier: options.tier ?? readTier(),
