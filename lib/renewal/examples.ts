@@ -11,6 +11,7 @@ import {
   type MatterSide,
 } from "@/lib/matters/model";
 import { mySideOf, type Side, type Track } from "./flow";
+import type { DocMark } from "./marks";
 import { SAMPLE_MATTER, SAMPLE_PLAN } from "./sample";
 
 export type RenewalExample = {
@@ -24,6 +25,8 @@ export type RenewalExample = {
   setup: { tracks: Track[]; side: Side };
   data: MatterData;
   plan: DeepPlan;
+  /** 받은 서류 글의 구절 ↔ 쟁점 번호 — 피고 쪽 예시에서 서류 위에 쟁점을 표시한다 */
+  marks: DocMark[];
 };
 
 type Raw = {
@@ -47,6 +50,8 @@ type Raw = {
   /** [살펴볼 질문, ...더 확인할 것] */
   issues: string[][];
   plan: DeepPlan;
+  /** [자료 순번, 서류 글에 그대로 있는 구절, 쟁점 번호] */
+  marks?: [number, string, number][];
 };
 
 const ADDED_AT = "2026-12-01T00:00:00.000Z";
@@ -60,6 +65,7 @@ function build(r: Raw): RenewalExample {
     featured: r.featured === true,
     setup: { tracks: r.tracks, side: r.side },
     plan: r.plan,
+    marks: (r.marks ?? []).map(([doc, quote, issue]) => ({ docId: `${k}-d${doc}`, quote, issue })),
     data: {
       ...emptyMatter(),
       summary: r.summary,
@@ -373,6 +379,10 @@ const RAW: Raw[] = [
       ["남은 돈과 이자를 어떻게 셀지", "차용증에 이자 약속이 있는지"],
       ["답변서를 언제까지 어떻게 낼지", "소장을 받은 날"],
     ],
+    marks: [
+      [1, "피고는 갚지 않았다", 1],
+      [1, "600만 원을 지급하라", 2],
+    ],
     plan: {
       kinds: ["civil"],
       sides: [
@@ -570,6 +580,11 @@ const RAW: Raw[] = [
       ["민원을 받은 뒤 어떤 조치를 했는지", "매트를 깐 뒤에도 민원이 이어진 까닭"],
       ["요구한 금액이 무엇을 근거로 한 것인지", "치료 기록과 영수증"],
     ],
+    marks: [
+      [1, "밤늦게 나는 발소리와 가구 끄는 소리", 1],
+      [1, "수개월 동안 잠을 이루지 못했습니다", 2],
+      [1, "치료비와 위자료로 300만 원을 요구합니다", 3],
+    ],
     plan: {
       kinds: ["civil"],
       sides: [
@@ -664,6 +679,12 @@ const RAW: Raw[] = [
       ["후기를 올린 까닭이 무엇이었는지", "후기를 고치거나 지운 적이 있는지"],
       ["조사 전에 무엇을 준비할지", "고소장에 적힌 구체적인 문장"],
     ],
+    marks: [
+      [1, "온라인 후기 관련 고소 사건", 3],
+      [2, "환불을 한 달 넘게 받지 못했습니다", 1],
+      [2, "전화도 잘 받지 않아요", 1],
+      [2, "별점 1점", 2],
+    ],
     plan: {
       kinds: ["criminal"],
       sides: [
@@ -757,6 +778,11 @@ const RAW: Raw[] = [
       ["누가 먼저 몸에 손을 댔고 어떤 순서였는지", "주차장 영상에 찍힌 범위", "본 사람이 있는지"],
       ["서로 다친 정도가 어떠한지", "상대방의 진료 기록"],
       ["상대방과 대화로 풀 수 있는지", "상대방이 바라는 것"],
+    ],
+    marks: [
+      [1, "폭행 신고가 접수됨", 1],
+      [1, "진술을 들으러 나와 달라고 함", 3],
+      [3, "왼쪽 팔의 타박상", 2],
     ],
     plan: {
       kinds: ["criminal"],
@@ -871,6 +897,12 @@ const RAW: Raw[] = [
       ["납품일을 미루기로 서로 정했는지", "4월 22일 답의 뜻", "새 납품일을 다시 정했는지"],
       ["만들어 둔 가구와 들어간 비용을 어떻게 볼지", "제작이 끝난 날과 사진"],
       ["처음부터 만들 뜻과 능력이 있었는지", "자재 주문 내역"],
+    ],
+    marks: [
+      [1, "약속한 날까지 가구를 납품하지 않았으므로", 1],
+      [1, "선금의 반환을 구한다", 2],
+      [3, "일단 알겠습니다", 1],
+      [4, "사기 고소 사건", 3],
     ],
     plan: {
       kinds: ["civil", "criminal"],
@@ -1026,6 +1058,7 @@ const DEPOSIT: RenewalExample = {
   setup: { tracks: ["civil"], side: "plaintiff" },
   data: SAMPLE_MATTER,
   plan: SAMPLE_PLAN,
+  marks: [],
 };
 
 export const RENEWAL_EXAMPLES: readonly RenewalExample[] = [

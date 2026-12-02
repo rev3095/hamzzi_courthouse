@@ -54,7 +54,9 @@ import { SAMPLE_NOTICE } from "@/lib/renewal/sample";
 import { PhotoConsent } from "../ask/PhotoConsent";
 import { Modal } from "../Modal";
 import { useQuota } from "../useQuota";
-import { RenewalBoard, type BoardTab } from "./RenewalBoard";
+import type { DocMark } from "@/lib/renewal/marks";
+import type { BoardTab } from "./RenewalBoard";
+import { RenewalDesk } from "./RenewalDesk";
 import { RenewalIntake } from "./RenewalIntake";
 import { forgetCase, readCases, rememberCase, type LocalCase } from "./store";
 import { BTN, BTN_GHOST, BTN_MAIN, CARD, H1, LEAD } from "./ui";
@@ -71,6 +73,8 @@ type Case = {
   steps: Record<string, StepState>;
   done: string[];
   sample: boolean;
+  /** 받은 서류 위의 쟁점 표시 (가상 예시) */
+  marks?: readonly DocMark[];
   /** 로그인하지 않은 체험 — 저장하지 않는다 */
   trial: boolean;
 };
@@ -177,13 +181,14 @@ export function RenewalHome() {
       setup: ex.setup,
       data: ex.data,
       plan: ex.plan,
+      marks: ex.marks,
       unknowns: [],
       steps: {},
       done: [],
       sample: true,
       trial: false,
     });
-    setTab("timeline");
+    setTab(ex.setup.side === "plaintiff" ? "timeline" : "issues");
     setPhase("board");
     window.scrollTo({ top: 0 });
   };
@@ -384,7 +389,7 @@ export function RenewalHome() {
   if (phase === "board" && current) {
     return (
       <main className="flex flex-1 flex-col">
-        <section className="mx-auto w-full max-w-[920px] px-4 pt-8 pb-16">
+        <section className="mx-auto w-full max-w-[1480px] px-3 pt-4 pb-10 sm:px-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button type="button" onClick={back} className={BTN_GHOST}>
               ← 처음으로
@@ -418,7 +423,7 @@ export function RenewalHome() {
             </div>
           )}
           <div className="mt-3">
-            <RenewalBoard
+            <RenewalDesk
               key={current.id ?? (current.trial ? "trial" : "sample")}
               setup={current.setup}
               data={current.data}
@@ -426,6 +431,7 @@ export function RenewalHome() {
               unknowns={current.unknowns}
               sample={current.sample}
               stepState={current.steps}
+              marks={current.marks ?? []}
               done={current.done}
               issuesBusy={issuesBusy}
               issuesError={issuesError}
