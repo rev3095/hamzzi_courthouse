@@ -38,6 +38,10 @@ import {
 } from "./flow";
 import { SLIDE_LINES, slideXml, toPptx, toSlides } from "./pptx";
 import { SAMPLE_MATTER, SAMPLE_NARRATIVE, SAMPLE_PLAN } from "./sample";
+import { RENEWAL_EXAMPLES } from "./examples";
+import { PLAN_DOCS } from "@/lib/ai/deep-policy";
+import { LEANING } from "@/lib/matters/preset-screen";
+import { scanInput } from "@/lib/pii";
 import { actorOf, buildTimeline, wrapText } from "./timeline";
 
 describe("리뉴얼 진행 단계 (flow)", () => {
@@ -287,12 +291,12 @@ describe("문서 편집기 (editor)", () => {
     }
   });
 
-  test("F-007 주민등록번호·생년월일 빈칸은 어느 서식에도 싣지 않는다", () => {
+  test("F-007 주민등록번호·생년월일·본인 입금 계좌 빈칸은 어느 서식에도 싣지 않는다", () => {
     let removed = 0;
     for (const kind of DOCUMENT_KINDS) {
       const doc = loadTemplate(kind);
       const text = doc.blocks.map((b) => b.text).join(" ");
-      expect(text).not.toMatch(/주민등록번호|생년월일/);
+      expect(text).not.toMatch(/주민등록번호|생년월일|입금은행|예금주/);
       if (doc.idBlankRemoved) removed += 1;
     }
     expect(removed).toBeGreaterThan(0);
@@ -447,6 +451,93 @@ describe("예시 자료 (sample)", () => {
     const parties = new Set(SAMPLE_MATTER.parties.map((p) => p.id));
     for (const r of SAMPLE_MATTER.relations) {
       expect(parties.has(r.from) && parties.has(r.to)).toBe(true);
+    }
+  });
+});
+
+describe("예시 사건 10건 (examples)", () => {
+  const strings = (v: unknown): string[] =>
+    typeof v === "string"
+      ? [v]
+      : Array.isArray(v)
+        ? v.flatMap(strings)
+        : v && typeof v === "object"
+          ? Object.values(v).flatMap(strings)
+          : [];
+
+  test("10건이고 대표 두 건(중고거래 사기·사이버 명예훼손)이 맨 앞이다", () => {
+    expect(RENEWAL_EXAMPLES).toHaveLength(10);
+    expect(RENEWAL_EXAMPLES.slice(0, 2).map((e) => e.id)).toEqual([
+      "used-fraud",
+      "cyber-defamation",
+    ]);
+    expect(RENEWAL_EXAMPLES.filter((e) => e.featured)).toHaveLength(2);
+    expect(new Set(RENEWAL_EXAMPLES.map((e) => e.id)).size).toBe(10);
+  });
+
+  test("민사·형사·둘 다, 원고·피고가 고루 들어 있다", () => {
+    const combos = new Set(
+      RENEWAL_EXAMPLES.map((e) => `${e.setup.tracks.join("+")}/${e.setup.side}`),
+    );
+    for (const c of [
+      "civil/plaintiff",
+      "civil/defendant",
+      "criminal/plaintiff",
+      "criminal/defendant",
+      "civil+criminal/plaintiff",
+      "civil+criminal/defendant",
+    ]) {
+      expect(combos.has(c), c).toBe(true);
+    }
+  });
+
+  test("사건 자료 형식에 맞고, 일·요구·관계가 자료와 당사자에 이어져 있다", () => {
+    for (const ex of RENEWAL_EXAMPLES) {
+      expect(MatterDataZ.safeParse(ex.data).success, ex.id).toBe(true);
+      expect(ex.data.mySide).toBe(ex.setup.side === "plaintiff" ? "claimant" : "respondent");
+      const docs = new Set(ex.data.docs.map((d) => d.id));
+      for (const f of ex.data.facts)
+        expect(docs.has(f.docId ?? ""), `${ex.id} ${f.what}`).toBe(true);
+      for (const d of ex.data.demands) expect(docs.has(d.docId ?? ""), ex.id).toBe(true);
+      const parties = new Set(ex.data.parties.map((p) => p.id));
+      for (const r of ex.data.relations) {
+        expect(parties.has(r.from) && parties.has(r.to), ex.id).toBe(true);
+      }
+      expect(ex.data.facts.length).toBeGreaterThanOrEqual(6);
+      expect(ex.data.issues.length).toBeGreaterThanOrEqual(2);
+      for (const r of ex.plan.rebuttals ?? []) {
+        expect(r.issue >= 1 && r.issue <= ex.data.issues.length, ex.id).toBe(true);
+      }
+      for (const d of ex.plan.docs ?? []) expect(Object.hasOwn(PLAN_DOCS, d.kind)).toBe(true);
+      // 예시는 AI 정리가 아니다 — 확인되지 않은 인용을 싣지 않는다 (절대 규칙 1)
+      expect(ex.data.clauses).toHaveLength(0);
+      expect(ex.data.issues.every((i) => !i.byAi && i.points.length === 0)).toBe(true);
+      expect(docSteps(ex.setup).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("판정·단정 표현, 조문·사건번호, 개인정보 꼴이 없다 (절대 규칙 1·2·4)", () => {
+    for (const ex of RENEWAL_EXAMPLES) {
+      const words = [ex.label, ex.blurb, ...strings(ex.data), ...strings(ex.plan)];
+      for (const w of words) {
+        expect(isAssertive(w), `${ex.id}: ${w}`).toBe(false);
+        expect(LEANING.test(w), `${ex.id}: ${w}`).toBe(false);
+        expect(
+          /유리|불리|승소|패소|승산|확률|가능성|기각|책임이\s*(크|작|있|없)|성립(한다|하지|될|되지)/.test(
+            w,
+          ),
+          `${ex.id}: ${w}`,
+        ).toBe(false);
+        expect(
+          /제\s?\d+\s?조|\d{2,4}[가-힣]{1,2}\d{2,}|대법원|판결/.test(w),
+          `${ex.id}: ${w}`,
+        ).toBe(false);
+        // 지어낸 이름은 예시에 그대로 둔다 — 연락처·등록번호·계좌·주소 꼴만 막는다
+        expect(
+          scanInput(w).findings.filter((f) => f.type !== "name"),
+          `${ex.id}: ${w}`,
+        ).toHaveLength(0);
+      }
     }
   });
 });

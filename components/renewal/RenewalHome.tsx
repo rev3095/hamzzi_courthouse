@@ -49,7 +49,8 @@ import {
   type Track,
 } from "@/lib/renewal/flow";
 import { FILE_KIND_LABEL } from "@/lib/renewal/files";
-import { SAMPLE_MATTER, SAMPLE_NOTICE, SAMPLE_PLAN, SAMPLE_SETUP } from "@/lib/renewal/sample";
+import { RENEWAL_EXAMPLES, type RenewalExample } from "@/lib/renewal/examples";
+import { SAMPLE_NOTICE } from "@/lib/renewal/sample";
 import { PhotoConsent } from "../ask/PhotoConsent";
 import { Modal } from "../Modal";
 import { useQuota } from "../useQuota";
@@ -169,13 +170,13 @@ export function RenewalHome() {
     window.scrollTo({ top: 0 });
   };
 
-  const openSample = () => {
+  const openExample = (ex: RenewalExample) => {
     setCurrent({
       id: null,
       title: SAMPLE_NOTICE,
-      setup: SAMPLE_SETUP,
-      data: SAMPLE_MATTER,
-      plan: SAMPLE_PLAN,
+      setup: ex.setup,
+      data: ex.data,
+      plan: ex.plan,
       unknowns: [],
       steps: {},
       done: [],
@@ -544,9 +545,9 @@ export function RenewalHome() {
               ? `${trackName(setup.tracks)} · ${sideName(setup.side, setup.tracks)}로 시작하기`
               : "위 두 가지를 골라 주세요"}
           </button>
-          <button type="button" className={BTN} onClick={openSample}>
+          <a href="#renewal-examples" className={BTN}>
             예시로 둘러보기
-          </button>
+          </a>
         </div>
         <p className="text-muted mt-3 text-[13px] leading-relaxed">
           {signedIn
@@ -582,6 +583,39 @@ export function RenewalHome() {
             </ul>
           </div>
         )}
+
+        <div id="renewal-examples" className="mt-10 scroll-mt-20">
+          <h2 className="text-ink text-[18px] font-black">예시 사건 둘러보기</h2>
+          <p className="text-muted mt-1 text-[14px] leading-relaxed">
+            {SAMPLE_NOTICE}. 사람·업체 이름과 서류 글은 모두 지어낸 것이에요. 로그인 없이 바로
+            열리고 AI를 부르지 않아요. 고쳐도 저장되지 않아요.
+          </p>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {RENEWAL_EXAMPLES.map((ex) => (
+              <li key={ex.id} className={ex.featured ? "sm:col-span-1" : ""}>
+                <button
+                  type="button"
+                  onClick={() => openExample(ex)}
+                  className={`rounded-card hover:border-ink flex h-full w-full flex-col gap-1 border bg-white px-4 text-left ${
+                    ex.featured ? "border-ink py-5" : "border-line py-3"
+                  }`}
+                >
+                  {ex.featured && (
+                    <span className="bg-cream text-ink w-fit rounded-full px-2.5 py-0.5 text-[12px] font-bold">
+                      대표 예시
+                    </span>
+                  )}
+                  <span
+                    className={`text-ink font-black ${ex.featured ? "text-[19px]" : "text-[16px]"}`}
+                  >
+                    {ex.label}
+                  </span>
+                  <span className="text-muted text-[14px] leading-relaxed">{ex.blurb}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
       {modals}
     </main>
