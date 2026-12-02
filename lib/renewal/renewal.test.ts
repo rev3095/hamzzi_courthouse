@@ -287,6 +287,18 @@ describe("문서 편집기 (editor)", () => {
     }
   });
 
+  test("F-007 주민등록번호·생년월일 빈칸은 어느 서식에도 싣지 않는다", () => {
+    let removed = 0;
+    for (const kind of DOCUMENT_KINDS) {
+      const doc = loadTemplate(kind);
+      const text = doc.blocks.map((b) => b.text).join(" ");
+      expect(text).not.toMatch(/주민등록번호|생년월일/);
+      if (doc.idBlankRemoved) removed += 1;
+    }
+    expect(removed).toBeGreaterThan(0);
+    expect(loadTemplate("demand-letter").idBlankRemoved).toBe(false);
+  });
+
   test("사실관계와 요구만 미리 넣는다 — 이름·주소 칸은 비워 둔다", () => {
     const prefill = prefillOf("demand-letter", SAMPLE_MATTER);
     expect(Object.keys(prefill).sort()).toEqual(["demand", "facts"]);
@@ -401,6 +413,13 @@ describe("파워포인트 내보내기 (pptx)", () => {
       writeFileSync(join(dir, file.filename), file.data);
     }
     writeFileSync(join(dir, "리뉴얼_내용증명.pptx"), toPptx(blocks, meta));
+    // 소장 — 주민등록번호 칸을 뺀 모습을 확인한다
+    const suit = loadTemplate("complaint", prefillOf("complaint", SAMPLE_MATTER));
+    const suitMeta = { title: suit.title, basename: "리뉴얼_소장" };
+    for (const format of ["hwpx", "docx", "pdf"] as const) {
+      const file = await buildFile(format, exportBlocks(suit.blocks), suitMeta, fonts);
+      writeFileSync(join(dir, file.filename), file.data);
+    }
   });
 });
 

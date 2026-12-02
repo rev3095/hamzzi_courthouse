@@ -18,6 +18,7 @@ import type { MatterData } from "@/lib/matters/model";
 import type { DocumentKind } from "@/lib/procedure/steps";
 import {
   BLOCK_KIND_LABEL,
+  ID_BLANK_NOTICE,
   RENEWAL_FORMATS,
   blankDoc,
   exportBlocks,
@@ -88,7 +89,10 @@ export function DocEditor({
 }) {
   const choices = step.alts ?? (step.kind ? [step.kind] : []);
   const [kind, setKind] = useState<DocumentKind | null>(step.kind);
-  const load = (k: DocumentKind | null, usePrefill: boolean): EditorDoc & { prefilled: boolean } =>
+  const load = (
+    k: DocumentKind | null,
+    usePrefill: boolean,
+  ): EditorDoc & { prefilled: boolean; idBlankRemoved?: boolean } =>
     k
       ? loadTemplate(k, usePrefill && step.prefill !== false ? prefillOf(k, matter) : {})
       : { ...blankDoc(step.blankTitle ?? step.label), prefilled: false };
@@ -304,6 +308,7 @@ export function DocEditor({
               )}{" "}
               이름·주소·금액은 직접 적어 주세요. 이 문서는 이 기기 안에서만 만들어지고 저장되지
               않아요.
+              {doc.idBlankRemoved && ` ${ID_BLANK_NOTICE}`}
             </p>
             <div className="border-line rounded-[6px] border bg-white px-5 py-8 shadow-sm sm:px-12 sm:py-12">
               {doc.blocks.map((b) =>
