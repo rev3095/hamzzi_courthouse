@@ -261,6 +261,11 @@ describe("DEC-076 저장한 답에 덧붙이기", () => {
     expect(readStoredAnswer(ANSWER)).toEqual(ANSWER);
     expect(readStoredAnswer({ summary: "x" })).toBeNull();
     expect(readStoredAnswer({ ...ANSWER, summary: [] })).toBeNull();
+    // 저장본도 지금 규칙으로 다시 거른다 — 단정 표현 줄은 빠지고, 요약이 모두 빠지면 저장본을 쓰지 않는다
+    const loud = "이 경우 반드시 승소합니다.";
+    const again = readStoredAnswer({ ...ANSWER, summary: [...ANSWER.summary, loud] })!;
+    expect(again.summary).toEqual(ANSWER.summary);
+    expect(readStoredAnswer({ ...ANSWER, summary: [loud] })).toBeNull();
     expect(listsStale(ANSWER, new Date("2026-11-21T00:00:00Z"))).toBe(false);
     expect(listsStale(ANSWER, new Date("2026-11-27T00:00:00Z"))).toBe(true);
   });

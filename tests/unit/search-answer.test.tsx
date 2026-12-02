@@ -4,7 +4,11 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { CreateParams, ModelClient, ModelMessage } from "@/lib/ai/client";
 import { SEARCH_ANSWER_COST_CAP_USD, SEARCH_WRITE_TOKENS } from "@/lib/ai/cost";
 import { AI_NOTICE } from "@/lib/api/respond";
-import type { SearchAnswer as Answer, SearchAnswerView } from "@/lib/search/answer/types";
+import {
+  ANSWER_VIRTUAL_NOTICE,
+  type SearchAnswer as Answer,
+  type SearchAnswerView,
+} from "@/lib/search/answer/types";
 
 vi.mock("server-only", () => ({}));
 const api = vi.hoisted(() => ({ getSearchAnswer: vi.fn() }));
@@ -179,6 +183,12 @@ describe("DEC-076 화면", () => {
       ).toBeTruthy();
     expect(screen.getByRole("img", { name: /법령 구조도/ })).toBeTruthy();
     expect(screen.getByTestId("answer-virtual").textContent).toContain("AI가 만든 가상 사례");
+    // 가상 사례는 실제 판례 묶음 밖, 따로 제목·안내문이 붙은 묶음에 있다 (법령 쉬운 설명과 같은 기준)
+    const realSection = screen.getByRole("heading", { name: "실제 사례·판례" }).closest("section")!;
+    expect(realSection.contains(screen.getByTestId("answer-virtual"))).toBe(false);
+    const virtualSection = screen.getByRole("heading", { name: "가상 사례" }).closest("section")!;
+    expect(virtualSection.contains(screen.getByTestId("answer-virtual"))).toBe(true);
+    expect(virtualSection.textContent).toContain(ANSWER_VIRTUAL_NOTICE);
     expect(screen.getByRole("link", { name: /의료기기법 제6조/ })).toBeTruthy();
     expect(screen.getByText("자주 쓰는 법령")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "검토할 쟁점" })).toBeNull();
