@@ -8,10 +8,34 @@ export function clientIp(headers: Headers): string | null {
   return ip || null;
 }
 
-/** HMAC-SHA256(IP, salt). salt(ANON_IP_SALT)가 없으면 해시를 만들지 않는다 → IP 상한 미적용 */
+/**
+ * 상한을 셀 네트워크 단위. IPv4는 주소 그대로, IPv6는 앞 64비트(/64)로 묶는다 —
+ * 한 가입자·서버가 /64 안에서 주소를 바꿔 가며 IP 상한을 피하지 못하게 한다 (공개 전 점검 2026-12-03).
+ * IPv4를 담은 IPv6(::ffff:1.2.3.4)는 IPv4로 본다. 읽지 못하는 꼴은 그대로 둔다.
+ */
+export function networkKey(ip: string): string {
+  const raw = ip.trim().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  if (!raw.includes(":")) return raw;
+  const mapped = /^(?:0*:)*:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
+  if (mapped) return mapped[1];
+  const halves = raw.toLowerCase().split("::");
+  if (halves.length > 2) return raw;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  if (tail.some((h) => h.includes("."))) return raw;
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  const groups = [...head, ...Array<string>(Math.max(fill, 0)).fill("0"), ...tail];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return raw;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
+}
+
+/** HMAC-SHA256(네트워크 단위, salt). salt(ANON_IP_SALT)가 없으면 해시를 만들지 않는다 → IP 상한 미적용 */
 export function hashIp(ip: string | null, salt: string | undefined): string | null {
   if (!ip || !salt) return null;
-  return createHmac("sha256", salt).update(ip).digest("hex");
+  return createHmac("sha256", salt).update(networkKey(ip)).digest("hex");
 }
 
 /**
