@@ -7329,6 +7329,18 @@
     "F-016",
     "F-003"
    ]
+  },
+  {
+   "date": "2026-12-03",
+   "time": "06:25",
+   "session": "prelaunch",
+   "kind": "check",
+   "title": "PR 84 병합·배포 확인",
+   "detail": "사용자 승인으로 PR 84를 main에 병합했다(f50fb9e). CI 통과, Vercel 운영 배포 완료. 배포본 응답에서 보안 헤더(X-Frame-Options·frame-ancestors·nosniff·Referrer-Policy·Permissions-Policy·HSTS)가 붙는 것과 개인정보처리방침의 비로그인 체험 문단을 확인했다. 유료 호출은 하지 않았다.",
+   "commits": [
+    "f50fb9e"
+   ],
+   "ids": []
   }
  ],
  "decisions": [
