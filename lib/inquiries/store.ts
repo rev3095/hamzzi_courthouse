@@ -20,6 +20,7 @@ import {
   kstDayStartIso,
   questionsUsedToday,
   savesToHistory,
+  type ConsumeResult,
   type FinishResult,
   type Owner,
   type StoredPiiFindings,
@@ -94,9 +95,14 @@ export async function findRecentDuplicate(
     .gte("created_at", new Date(Date.now() - DUPLICATE_WINDOW_MS).toISOString())
     .order("created_at", { ascending: false })
     .limit(1);
-  q = owner.kind === "user" ? q.eq("user_id", owner.userId) : q.eq("anon_session_id", owner.anonSessionId);
+  q =
+    owner.kind === "user"
+      ? q.eq("user_id", owner.userId)
+      : q.eq("anon_session_id", owner.anonSessionId);
   // 이어 묻기는 같은 앞 질문에 단 것만 같은 질문으로 본다 ("그럼 어떻게 해요?"가 다른 흐름의 결과로 가지 않게)
-  q = parentInquiryId ? q.eq("parent_inquiry_id", parentInquiryId) : q.is("parent_inquiry_id", null);
+  q = parentInquiryId
+    ? q.eq("parent_inquiry_id", parentInquiryId)
+    : q.is("parent_inquiry_id", null);
   const { data, error } = await q;
   if (error) return null; // 읽지 못하면 막지 않는다
   return (data?.[0] as { id: string } | undefined)?.id ?? null;
@@ -361,6 +367,25 @@ export async function finishAnalysis(
   });
   if (error) throw new Error("finish_demo_analysis 실패");
   return finishedResultId(data as FinishResult);
+}
+
+/**
+ * 비로그인 하루 질문 1회를 직접 쓴다 — 질문 행이 없는 경로(리뉴얼 화면 체험의 쟁점 정리)용.
+ * 분석 경로는 이것을 쓰지 않고 finishAnalysis가 결과 저장과 한 트랜잭션으로 차감한다.
+ */
+export async function consumeAnonQuestion(
+  anonSessionId: string,
+  headers: Headers,
+): Promise<ConsumeResult> {
+  const { data, error } = await createServiceClient().rpc("consume_anon_question", {
+    p_session: anonSessionId,
+    p_ip_hash: anonIpHash(headers),
+    p_session_limit: ANON_QUESTION_LIMIT,
+    p_ip_limit: ANON_IP_DAILY_LIMIT,
+    p_window: ANON_IP_WINDOW,
+  });
+  if (error || typeof data !== "string") throw new Error("consume_anon_question 실패");
+  return data as ConsumeResult;
 }
 
 /** 분석 실패 표시 (재시도 허용). 실패 처리 중 오류는 원래 오류를 가리지 않게 삼킨다 */

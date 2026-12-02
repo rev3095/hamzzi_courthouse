@@ -40,7 +40,7 @@ import {
   MATTER_SUMMARY_TOKENS,
 } from "./cost";
 import { runDeepAnalysis } from "./deep";
-import { buildDeepMap } from "./deep-policy";
+import { buildDeepMap, type DeepPlan } from "./deep-policy";
 import type { TierId } from "./models";
 import { OffTopicQuestion, isAssertive } from "./policy";
 
@@ -226,6 +226,8 @@ export type OrganizeIssuesOutput = {
   issues: IssueDraft[];
   /** 사건 자료에 적히지 않아 확인이 필요한 사실 */
   unknowns: string[];
+  /** 사건 정리판(당사자 입장·예상 반론과 대응·작성해 볼 문서, screenPlan을 거친 것). long일 때만 (리뉴얼 화면, 2026-12-03) */
+  plan: DeepPlan | null;
   costUsd: number;
 };
 
@@ -237,22 +239,25 @@ export async function organizeIssues(
   maskedText: string,
   deps: {
     tier?: TierId;
+    /** 긴 질문 설정으로 돌려 사건 정리판(plan)을 함께 받는다 */
+    long?: boolean;
     run?: typeof runDeepAnalysis;
     verify?: typeof verifyDraft;
     /** 모델 호출이 끝나자마자 쓴 금액을 알린다 — 뒤의 검증이 실패해도 예산 장부에 남게 */
     onCost?: (usd: number) => void;
   } = {},
 ): Promise<OrganizeIssuesOutput> {
-  const analysis = await (deps.run ?? runDeepAnalysis)({ maskedText }, { tier: deps.tier }).catch(
-    (e: unknown) => {
-      // 사건 구조화가 법률 무관으로 보면(DEC-072) 오류 500 대신 OFF_TOPIC으로 알린다. 쓴 금액은 runMatterAi가 정산한다
-      if (e instanceof OffTopicQuestion) {
-        deps.onCost?.(e.costUsd);
-        throw new ApiError("OFF_TOPIC", { reason: "model" });
-      }
-      throw e;
-    },
-  );
+  const analysis = await (deps.run ?? runDeepAnalysis)(
+    { maskedText },
+    { tier: deps.tier, ...(deps.long && { long: true }) },
+  ).catch((e: unknown) => {
+    // 사건 구조화가 법률 무관으로 보면(DEC-072) 오류 500 대신 OFF_TOPIC으로 알린다. 쓴 금액은 runMatterAi가 정산한다
+    if (e instanceof OffTopicQuestion) {
+      deps.onCost?.(e.costUsd);
+      throw new ApiError("OFF_TOPIC", { reason: "model" });
+    }
+    throw e;
+  });
   deps.onCost?.(analysis.costUsd);
   const verified = await (deps.verify ?? verifyDraft)(analysis.draft, analysis.evidence, {
     screened: analysis.dropped.length,
@@ -291,6 +296,7 @@ export async function organizeIssues(
     return {
       issues: points.length > 0 ? [{ title: "관련 법령·판례에서 확인한 내용", points }] : [],
       unknowns: [],
+      plan: analysis.plan ?? null,
       costUsd: analysis.costUsd,
     };
   }
@@ -298,6 +304,7 @@ export async function organizeIssues(
   return {
     issues: map.issues.map((i) => ({ title: i.title, points: i.points.flatMap(pointOf) })),
     unknowns: map.unknowns,
+    plan: analysis.plan ?? null,
     costUsd: analysis.costUsd,
   };
 }
