@@ -1,7 +1,15 @@
 // 사건 진행 (F-016, DEC-053) — 브라우저에서 부르는 API. 화면(components/matters)은 이 모듈로만 서버를 부른다.
 // 사건 자료는 서버(계정별)에 있고 브라우저 저장소에는 두지 않는다. 사진은 화면 메모리에만 있다.
 import type { CompanyReport } from "@/lib/matters/policy";
-import type { MatterData, MatterReading, MatterSource, MatterSummary } from "@/lib/matters/model";
+import type {
+  MatterAuto,
+  MatterData,
+  MatterReading,
+  MatterSource,
+  MatterSummary,
+} from "@/lib/matters/model";
+import type { DeepPlan } from "@/lib/ai/deep-policy";
+import type { TierId } from "@/lib/ai/models";
 import { call } from "./api";
 import { attachmentBody, type BusinessLookup, type PreparedImage } from "./casefile";
 import { readTier } from "./tier";
@@ -26,6 +34,16 @@ export const saveMatter = (id: string, patch: { title?: string; data?: MatterDat
 export const deleteMatter = (id: string) =>
   call<{ deleted: true }>(`/api/v1/matters/${id}`, { method: "DELETE" });
 
+export type AutoResult = {
+  auto: MatterAuto | null;
+  title: string;
+  ai: AiState<Common | "empty" | "unchanged" | "sensitive">;
+  notice: string | null;
+};
+/** 자동 정리 (DEC-073): 제목(이름을 비워 만든 사건만)·법 분야·한 줄 요약. 자료가 그대로면 서버가 모델을 부르지 않는다 */
+export const autoMatter = (matterId: string) =>
+  post<AutoResult>("/api/v1/matters/auto", { matterId });
+
 export type MatterReadResult = {
   reading: MatterReading | null;
   /** 서류 속 법령 조문·사건번호 재조회 (개수만). removed = 확인되지 않아 가리거나 뺀 수 */
@@ -34,25 +52,38 @@ export type MatterReadResult = {
   notice: string | null;
 };
 /** 화면에서 사진 전송·민감정보 처리 두 항목을 모두 동의한 뒤에만 부른다 */
-export const readMatterDocs = async (images: PreparedImage[]) =>
+export const readMatterDocs = async (images: PreparedImage[], options: { trial?: boolean } = {}) =>
   post<MatterReadResult>("/api/v1/matters/read", {
     ...(await attachmentBody(images)),
+    // 리뉴얼 화면의 비로그인 체험 — 이 표시가 없으면 비로그인 요청은 401이다
+    ...(options.trial && { trial: true }),
     consent: { images: true, sensitive: true },
   });
 
 export type IssuesResult = {
   issues: { title: string; points: { text: string; label: string; url: string }[] }[];
   unknowns: string[];
+  /** 사건 정리판 — plan: true로 부른 때만 (리뉴얼 화면) */
+  plan?: DeepPlan | null;
   ai: AiState<"free_mode" | "budget">;
   notice: string | null;
 };
-/** matterId: 서버가 그 사건의 당사자 이름을 직접 모아 가린다. personNames는 아직 저장 전인 이름을 더할 뿐이다 */
-export const organizeIssues = (matterId: string, text: string, personNames: string[]) =>
+/**
+ * matterId: 서버가 그 사건의 당사자 이름을 직접 모아 가린다. personNames는 아직 저장 전인 이름을 더할 뿐이다.
+ * options.tier를 주면 이 기기에서 고른 단계 대신 그 단계로, options.plan이면 사건 정리판을 함께 받는다 (리뉴얼 화면).
+ */
+export const organizeIssues = (
+  matterId: string | null,
+  text: string,
+  personNames: string[],
+  options: { tier?: TierId; plan?: boolean } = {},
+) =>
   post<IssuesResult>("/api/v1/matters/issues", {
-    matterId,
+    ...(matterId ? { matterId } : { trial: true }),
     text,
     personNames,
-    tier: readTier(),
+    tier: options.tier ?? readTier(),
+    ...(options.plan && { plan: true }),
     consent: true,
   });
 

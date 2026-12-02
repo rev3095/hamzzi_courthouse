@@ -39,9 +39,12 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 | 404 | `NOT_FOUND` | 리소스 없음. **판례·조문 404는 "검증 근거에 없음"을 뜻하며 대체 내용을 생성하지 않음** | F-003 AC3 |
 | 409 | `CONSENT_REQUIRED` | 필요한 동의 없음 (`details.kind`) | F-007 AC2, F-009 AC2, F-015 AC1 |
 | 409 | `INVALID_STATE` | 허용되지 않는 상태 전이 | F-012 AC3 |
+| 409 | `DUPLICATE_QUESTION` | 같은 요청자가 10분 안에 분석을 마친 똑같은 질문 (`details.inquiryId` = 앞의 질문, 화면은 그 결과로 간다) | DEC-072 |
 | 422 | `PII_CONFIRMATION_REQUIRED` | PII 탐지 후 사용자 확인 전 분석 요청 | F-007 AC1 |
 | 422 | `BRIEF_NEEDS_EDIT` | 간접 식별 위험 | F-011 AC2 |
-| 429 | `RATE_LIMITED` | 호출 한도 초과 | — |
+| 422 | `OFF_TOPIC` | 법률과 상관없는 요청·지시문 바꾸기 (`details.reason`: `off_topic`·`instruction`·`model`). 저장하지 않음 | DEC-072 |
+| 422 | `REPETITIVE_INPUT` | 같은 문장·구절을 되풀이해 부풀린 글. 저장하지 않음 | DEC-072 |
+| 429 | `RATE_LIMITED` | 호출 한도 초과. `details.reason: "abuse"`는 거절 경고 한도(DEC-072) | DEC-072 |
 | 500 | `INTERNAL_ERROR` | 예상하지 못한 서버 오류. 메시지는 고정 문구, 예외 내용은 응답·로그에 넣지 않음 | F-007 |
 | 502 | `SEARCH_UPSTREAM_FAILED` | 검색 저장소·외부 데이터 오류, 데모에서는 korean-law-mcp·법제처 호출 실패 (결과 없음과 구분) | F-006 AC2 |
 | 502 | `MODEL_FAILED` | LLM 호출 실패 | F-006 AC2 |
@@ -60,6 +63,8 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 | GET `/inquiries/{id}/result` | 소유자(anon 포함) | 최신 결과 조회 | 8.3 |
 | GET `/me/quota` | anon·user | 오늘 남은 질문 수(비로그인 0~`ANON_QUESTION_LIMIT` · Google 로그인 0~10), 로그인 필요 여부, 관리자 모드 | DEC-010, DEC-024, DEC-035 |
 | GET `/me/inquiries` | user | 내 세션의 질문(남기기로 한 질문, 마스킹본). 마이페이지 '내 세션'은 이 목록과 `GET /matters`를 최근 순으로 합쳐 보인다 | DEC-039, DEC-056 |
+| PATCH `/me/inquiries/{id}` | user | 내 세션 이름 바꾸기 (`{ title: string \| null }`, 60자 이하, 가린 뒤 저장) | DEC-073 |
+| DELETE `/me/inquiries/{id}` | user | 내 세션에서 빼기 (기록에 남기기만 끄고 질문·결과는 그대로) | DEC-073 |
 | GET `/me/profile` | user | 마이페이지 프로필: Google 로그인 때 인증 서비스가 받아 둔 이름·프로필 사진 주소(`{ name, avatarUrl }`, 없으면 null). 이메일은 싣지 않는다. 사진 주소는 googleusercontent.com의 https만. 새로 저장하지 않고 `no-store` | DEC-056 |
 | GET `/auth/callback` (API 밖, `app/auth/callback`) | 공개 | Google 로그인에서 돌아오는 주소. Supabase 코드를 세션 쿠키로 바꾸고 `next`(사이트 안 경로만, `safeNextPath`)로 보낸다. 실패하면 `/me?login=failed` | DEC-035 |
 | GET `/app-login?c=` · GET `/app-login/done?c=` (API 밖, `app/app-login`) | 공개 | 앱(Capacitor) Google 로그인의 바깥 브라우저 쪽. `c`(앱이 만든 challenge, base64url 43자)를 확인하고 Google 로그인 → `/auth/callback` → `done`이 이 브라우저 세션 토큰을 AES-256-GCM 덩어리로 잠가 `hamzzi://auth?t=`로 보낸다(만료 120초, 토큰 평문은 주소에 없음). 브라우저의 세션 쿠키는 지운다. 세션이 없거나 형식이 틀리면 `hamzzi://auth?error=1` | DEC-035 |
@@ -70,17 +75,21 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 | GET `/statutes/{id}` | 공개/user | 조문 + 시행일 + 그 날짜의 조문 | F-004, DEC-029 |
 | GET `/statutes/{id}/cases` | 공개 | 이 조문이 나오는 판례 | F-003, DEC-029 |
 | GET·POST `/decisions` · GET `/decisions/{domain}/{id}` | 공개 | 법령해석례·헌재 결정례·조세심판 재결례·관세청 해석 검색·상세 | F-003, DEC-029 |
-| GET `/laws/{name}/{view}` | 공개 | 법령 도구: 3단 비교·신구조문 대조·개정 연혁·별표·연계·위임 대조 | F-004, DEC-029 |
+| GET `/laws/{name}/{view}` | 공개 | 법령 도구: 쉬운 설명(AI, DEC-074)·원문·3단 비교·신구조문 대조·개정 연혁·별표·연계·위임 대조 | F-004, DEC-029·073 |
 | GET·POST `/ordinances` · GET `/ordinances/{id}` | 공개 | 자치법규 검색·조문 | DEC-029 |
 | GET·POST `/admin-rules` | 공개 | 행정규칙 검색 | DEC-029 |
+| GET·POST `/laws` | 공개 | 현행 법령 이름 검색(부분 일치) | DEC-029 |
+| GET·POST `/world-laws` | 공개 | 국내·해외 법령 통합 검색(법제처 + 각국 공식 공개 API, 모델 없음, 국내 먼저·고정 규칙 순서 DEC-076) | F-004, DEC-074·076 |
+| POST `/search-answer` | 공개 (질문 횟수와 따로) | 판례·법령 검색 '물어보기' AI 답(Light · Haiku 2회): 검색 = 한눈에 답, 리서치 = 리서치 브리프. 같은 검색어는 저장해 둔 답을 다시 씀 | F-003, F-004, DEC-076 |
 | POST `/casefiles/read` | anon·user (하루 질문 횟수를 다 썼으면 차단 — 차감은 분석 때) | 서류 사진 판독 → 가린 사건 개요·요구·당사자 | F-015 AC1·AC2 |
 | POST `/materials/read` | anon·user (하루 질문 횟수를 다 썼으면 차단 — 차감은 분석 때) | 질문·검색에 붙인 자료 사진 판독 → 가린 자료 정리·검색어 후보 | F-017 AC1·AC2 |
 | POST `/businesses/lookup` | 공개 | 법인·사업자 공개 정보 조회(공식 API, AI 없음) | F-015 AC4 |
 | GET·POST `/matters` · GET·PUT·DELETE `/matters/{id}` | user (본인 사건만) | 사건 진행: 내 사건 목록·만들기·읽기·저장·삭제 | F-016 AC1 |
-| POST `/matters/read` | user | 서류 사진 읽기 → 사실·당사자·관계·요구·조항 | F-016 AC2 |
-| POST `/matters/issues` | user | 쟁점 정리(가린 글 → 검색·답변·인용 검증) | F-016 AC3 |
+| POST `/matters/read` | user · anon(체험) | 서류 사진 읽기 → 사실·당사자·관계·요구·조항 | F-016 AC2 |
+| POST `/matters/issues` | user · anon(체험) | 쟁점 정리(가린 글 → 검색·답변·인용 검증) | F-016 AC3 |
 | POST `/matters/company` | user | 기업 조사(웹 검색·가져오기 요약 + 공식 API) | F-016 AC4 |
 | POST `/matters/summarize` | user | 찾은 글을 노트용으로 줄이기 | F-016 AC5 |
+| POST `/matters/auto` | user | 자동 정리(제목·법 분야·한 줄 요약, Haiku) | F-016 DEC-073 |
 | POST `/results/{id}/feedback` | 소유자 | 도움 여부 | 14 |
 | DELETE `/me/data` | anon(같은 익명 세션)·user | 내 기록 삭제·삭제 요청 | 9.2 |
 | GET `/admin/feature-gates` · PATCH `/admin/feature-gates/{key}` | admin | 게이트 조회·변경 | F-013 |
@@ -108,7 +117,7 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
   maskedText: string;
   piiConfirmationRequired: boolean }   // PII가 탐지됐으면 true → pii-confirmation 후 분석
 ```
-에러: `EMPTY_INPUT`, `VALIDATION_ERROR`, `CONSENT_REQUIRED`(민감정보 가능성 + 동의 없음, `details.categories`: `health`/`criminal_record`), `LOGIN_REQUIRED`(익명 세션이 이미 3회 사용), `FORBIDDEN`·`INVALID_STATE`(`parentInquiryId`가 남의 것이거나 분석 전), `RATE_LIMITED`.
+에러: `EMPTY_INPUT`, `VALIDATION_ERROR`, `CONSENT_REQUIRED`(민감정보 가능성 + 동의 없음, `details.categories`: `health`/`criminal_record`), `LOGIN_REQUIRED`(익명 세션이 이미 3회 사용), `FORBIDDEN`·`INVALID_STATE`(`parentInquiryId`가 남의 것이거나 분석 전), `RATE_LIMITED`, `OFF_TOPIC`·`REPETITIVE_INPUT`·`DUPLICATE_QUESTION`(DEC-072 남용 막기 — analyze도 모델 전에 같은 검사를 한다).
 민감정보(건강·범죄경력) 가능성이 있으면 **동의 전에는 저장하지 않는다**: `409 CONSENT_REQUIRED`를 받은 클라이언트가 동의 화면을 보여 준 뒤 같은 입력을 `sensitiveConsent: true`로 다시 보낸다 (DATA_MODEL `[PII-S]` "별도 동의 후 저장").
 원문은 PII 필터 처리 후 즉시 버리며 DB·응답·로그 어디에도 남기지 않는다 — 저장되는 것은 `maskedText`뿐 (DEC-006).
 비로그인 질문은 "가벼운 답변"으로 처리한다: 추가 질문 없이 질문마다 분석 한 번만 제공 (범위 상세는 OQ-API-08).
@@ -127,8 +136,12 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 로그인 사용자가 `save: true`로 보낸 질문만, 최근 것부터 200건(`SAVED_LIST_LIMIT`, 이전 50 — 화면이 한 페이지 10개씩 나눠 보인다, DEC-056 ③). 비로그인은 `401 UNAUTHENTICATED`.
 ```ts
 // 200
-{ id: string; maskedText: string; status: "draft"|"need_info"|"analyzed"|"failed"; createdAt: string; followup: boolean }[]
+{ id: string; maskedText: string; status: "draft"|"need_info"|"analyzed"|"failed"; createdAt: string; followup: boolean; title: string | null }[]
 ```
+`title`은 사용자가 바꾼 세션 이름(DEC-073, 마스킹본)이다. 열(마이그레이션 `20261126194918`)을 적용하기 전 DB에서는 `null`로 온다.
+
+### PATCH·DELETE `/me/inquiries/{id}` (DEC-073)
+로그인 사용자 본인이 남긴 질문만(없거나 남의 것·번호 꼴이 아니면 `404`), 비로그인 `401`, 쓰기 횟수 제한(`WRITE_RATE`). PATCH `{ title }` → `{ id, title }`: 빈 값·`null`은 이름 지우기, 60자 넘으면 `400`, 이름·연락처 꼴은 `scanInput`으로 가린 뒤 저장한다. DELETE → `{ id, removed: true }`: `saved`만 끈다 — 질문·결과는 지우지 않는다(로그인 사용자 하루 횟수는 오늘 분석 수로 세므로 지우면 되살아난다). 기록을 모두 지우는 길은 `DELETE /me/data`다. 사건 이름은 `PUT /matters/{id}` `{ title }`로 바꾸고, 그러면 `data.titleAuto`를 꺼서 자동 정리가 제목을 다시 짓지 않는다.
 POST `/inquiries` 본문의 `save?: boolean`(선택)이 참이고 요청자가 로그인 사용자일 때만 기록에 남긴다. 비로그인·관리자 모드 요청에서는 무시한다. 참·거짓이 아니면 `400 VALIDATION_ERROR`(`details.fields: ["save"]`).
 로그인 사용자의 하루 한도는 DEC-035·055(하루 30회, `USER_QUESTION_LIMIT`)를 따른다.
 
@@ -218,6 +231,8 @@ type DemoAnalysisResult = {
                     sides: { party: string; side: "claimant"|"respondent"|"complainant"|"accused"|"agency"|"third"; actions: string[] }[]; // 당사자 자리와 할 수 있는 대응 (판정 아님)
                     prep: { item: string; why: string }[] } };    // 준비할 자료. 숫자는 사용자가 적은 것만, 조문·사건번호·단정 표현 없음
   timing?: { totalMs: number; previewMs?: number; stages: { stage: "prepare"|"intent"|"search"|"agent"|"answer"|"verify"|"finish"; ms: number }[] }; // DEC-063 단계별 분석 시간(잰 값)
+  kind?: "general"; // DEC-069 법·제도가 궁금한 일반 질문. 화면은 타임라인·절차 없이 답변·근거·참고 자료만
+  references?: { title: string; url: string; note: string }[]; // DEC-069 일반 질문의 법제처 밖 참고 자료 링크(웹 검색 도구 결과 주소만, 인용 아님)
   document?: { kind: string; formTitle: string; title: string; sections: { heading: string; body: string }[] }; // DEC-062 가상 문서: 예시 질문(가상 사연) 결과에만
   assistant?: "home" | "report" | "market";        // DEC-057: 전문 에이전트 대화에서 받은 답변이면 그 에이전트
   assistantTalk?: { reply: string; asks: string[] }; // DEC-057: 에이전트 대화 한마디(Haiku). 숫자·법령·판례·판정 표현이 없게 거른 것만
@@ -229,10 +244,11 @@ type DemoAnalysisResult = {
     | { kind: "custom"; title: string; steps: { label: string; difficulty: "self"|"depends"|"expert"; prepare: string[]; cautions: string[] }[] };
 }
 ```
-- **요청 본문(선택, DEC-036)**: `{ tier?: "light" | "pro" | "max" | null }` — 사용자가 고른 답변 단계(Light Haiku · Pro Sonnet · Pro Max Opus). 없으면 Pro Max(DEC-050, 이전 Pro). 세 값이 아니면 `400 VALIDATION_ERROR`(`details.fields: ["tier"]`). 무료 모드·예시 질문·주간 예산 초과면 무시된다.
+- **요청 본문(선택, DEC-036)**: `{ tier?: "light" | "pro" | "max" | null }` — 사용자가 고른 답변 단계(Light Haiku · Pro Sonnet · Pro Max Opus). 없으면 Pro(DEC-069, 이전 Pro Max — DEC-050). 세 값이 아니면 `400 VALIDATION_ERROR`(`details.fields: ["tier"]`). 무료 모드·예시 질문·주간 예산 초과면 무시된다.
 - **아카이브 재생(DEC-057)**: 질문이 전문 에이전트 아카이브 질문과 같으면 예시 질문처럼 저장된 분석을 재생한다(횟수·예산 차감 없음, `mode: "replay"`).
 - **요청 본문(선택, DEC-057)**: `{ assistant?: "home" | "report" | "market" | null }` — 분야별 비서 대화(F-018)로 보낸 질문. 라이트 답변에 그 비서의 지시문을 붙이고, 카테고리가 없으면 비서의 고정 판례 검색어·조문을 쓰며, 질문 낱말에 맞는 사례 판례(둘까지)를 법제처에서 다시 가져와 근거에 더한다. 답변 단계는 본문 `tier`와 상관없이 Pro Max(지금 Opus 5.5 effort high, DEC-050)로 고정하고(상한·예산 가중치도 그 단계), 같은 상한 안에서 Haiku 대화 한마디(`assistantTalk`)를 더한다. 횟수·인용 검증은 같다. 저장하지 않고 결과에 `assistant`·`assistantTalk`만 남긴다. 세 값이 아니면 `400 VALIDATION_ERROR`(`details.fields: ["assistant"]`).
-- **요청 본문(선택, DEC-038)**: `{ deep?: boolean }` — DeepSearch로 보낸 질문. 가린 질문이 100자를 넘으면 이 값과 상관없이 DeepSearch(Opus 5.5 effort xhigh, 사건 정리판 포함)로 분석한다(DEC-062). 같은 비용 상한 안에서 모델에 넘겨 보는 근거를 조문 8·판례 4건까지 넓힌다. 참·거짓이 아니면 `400 VALIDATION_ERROR`(`details.fields: ["deep"]`).
+- **요청 본문(선택, DEC-070)**: `{ archive?: boolean; focusCases?: string[] }` — 판례 아카이브 질문창(`/search`·`/research`·`/cases/{id}`)에서 보낸 질문. `archive: true`면 답변 단계를 본문 `tier`와 상관없이 **Light(Haiku 5.5)로 고정**한다(긴 질문은 Light의 긴 질문 설정 — 같은 Haiku, 상한·예산 가중치도 그 단계). `focusCases`는 사용자가 보고 있던 판례의 법제처 일련번호(숫자, 최대 `ARCHIVE_FOCUS_MAX`=2)로, 그 요청에서 법제처로 다시 가져와 근거 모음 앞에 더한다(가져오지 못하면 빠진다, 검증은 다른 근거와 같다). 횟수·개인정보·인용 검증·`AI_NOTICE`는 일반 질문과 같다. 저장하지 않는다. `archive`가 참·거짓이 아니거나, `archive` 없이 `focusCases`를 주거나, 꼴이 다르거나, `assistant`와 함께 주면 `400 VALIDATION_ERROR`(`details.fields`).
+- **요청 본문(선택, DEC-038)**: `{ deep?: boolean }` — DeepSearch로 보낸 질문. 같은 질문을 이미 분석 중이면 새로 시작하지 않고 `409 INVALID_STATE` + `details: { reason: "in_progress" }`(DEC-065 분석 잠금 — 화면은 결과가 저장될 때까지 GET 결과를 다시 읽는다). 가린 질문이 100자를 넘으면 이 값과 상관없이 DeepSearch(고른 단계의 긴 질문 설정 — DEC-069로 xhigh는 쓰지 않는다, 사건 정리판 포함)로 분석한다(DEC-062). 같은 비용 상한 안에서 모델에 넘겨 보는 근거를 조문 8·판례 4건까지 넓힌다. 참·거짓이 아니면 `400 VALIDATION_ERROR`(`details.fields: ["deep"]`).
 - **요청 본문(선택, DEC-028)**: `{ category?: "lease"|"deposit"|"labor"|"fraud"|"traffic"|"neighbor"|"loan"|"family"|"inheritance"|"consumer"|"defamation"|"insult"|"assault"|"stalking"|"sex_crime"|"voice_phishing"|"crime_report"|"workplace_harassment"|"industrial_accident"|"domestic_violence"|"school_violence"|"medical"|"privacy"|"commercial_lease"|"respond_civil"|"respond_criminal"|"admin_appeal"|"debt_relief" | null }` — 홈 카테고리 버튼 값. 무료 법제처 판례 검색(무료 모드·라이트 답변)에 그 분야의 고정 판례 검색어(`lib/procedure/categories` `caseQuery`)를 하나 더할 뿐 분류·답변을 바꾸지 않는다. 본문이 없으면 카테고리 없음, 정해진 값이 아니거나 JSON이 깨졌으면 소유자 확인 전에 `400 VALIDATION_ERROR`(`details.fields: ["category"]` 또는 `reason: "invalid_json"`). 저장하지 않는다.
 - **예시 답변 화면(DEC-028)**: 홈의 예시 카드는 이 API를 쓰지 않는다. `/examples/[id]`가 저장된 예시 분석(`mode: "replay"`와 같은 형식)을 빌드 때 정적으로 렌더링한다 — 질문 생성·분석·저장·횟수 차감 없음.
 - **무료 모드(기본, DEC-015)**: Claude를 부르지 않는다. 질문이 예시 질문과 같으면 `mode: "replay"`(저장된 검증 결과), 아니면 `mode: "search_only"`(법제처 조문·판례 목록, 답변 문단 없음). 저장·비로그인 차감은 유료 분석과 같다. 무료 모드는 `AI_MODE=free`이거나 API 키가 없거나 주간 예산을 넘었을 때다 — 그 밖에는 `tier`의 모델로 실제 분석을 한다(DEC-036).
@@ -258,7 +274,8 @@ q: string (필수, 공백이면 EMPTY_INPUT, 100자 이하); limit?: number (1~2
 { items: CaseRef[]; outcome: "grounded" | "no_result_in_scope"; searchScopeNote: string; notice: string }
 ```
 - 같은 검색을 `POST /cases` `{ q, limit? }` 본문으로도 받는다. 화면은 POST를 쓴다 — 검색어가 주소·브라우저 기록·플랫폼 접속 기록에 남지 않게(F-007).
-- 데모(DEC-009, DEC-017): 법제처 실시간 판례 검색(판례명+본문). 결과는 저장하지 않는다. 관련도 점수는 내지 않는다(PRD 8.3 — 승소 가능성처럼 보이지 않게). `court`·`caseType`·`from`·`to`·`cursor` 필터는 수집 DB 도입 후.
+- 데모(DEC-009, DEC-017): 법제처 실시간 판례 검색(판례명+본문). 결과는 저장하지 않는다. 관련도 점수는 내지 않는다(PRD 8.3 — 승소 가능성처럼 보이지 않게).
+- **거르기·쪽 넘기기 (DEC-075 ⓐ)**: 본문(또는 쿼리)에 `court?: string`(정해 둔 법원 이름 — 대법원·특허법원·지역 고등·지방·가정·행정·회생법원과 줄임 "○○고법"·"○○지법", 서울 중앙·동부·남부·북부·서부지방법원, 뒤에 " ○○지원" — 개인정보 검사도 통과해야 한다, `isCourtName`), `fromYear?`·`toYear?: "YYYY"`(선고 연도, 1950~2099, 시작 ≤ 끝), `sort?: "source" | "newest" | "oldest" | "name"`(법제처 순서·선고일 내림·오름·사건명), `page?: 1~50` 중 하나라도 있으면 법제처 판례 **본문** 검색 한 쪽(20건)을 법제처가 거른 그대로 준다 → `{ …위 응답, items: (CaseRef & { caseType: string | null })[], totalCount, page, pageSize }`. `caseType`은 법제처 사건종류명, 없으면 사건번호 부호(다·도·두·므·후·헌 등 고정 표)로 읽은 종류다 — 판정이 아니다. 관련도 순위는 매기지 않는다. 법원 값은 법원 이름 꼴이면서 개인정보 검사(`scanInput`)를 통과해야 한다. 꼴이 틀리면 법제처로 보내지 않고 `400 VALIDATION_ERROR`(`details.field`). 안내 `searchScopeNote`는 본문 검색용 문구(`CASE_PAGE_NOTE`). 아무 값도 없으면 지금처럼 판례명+본문 검색(`limit`).
 - 검색어도 법제처로 보내므로 개인정보로 보이면 보내지 않고 `400 VALIDATION_ERROR`(`details.reason: "personal_info"`) (F-007).
 - `notice` = `SEARCH_NOTICE` ("법제처 검색 결과 · AI 생성 아님"). AI가 만든 내용이 없어 `aiNotice` 대신 쓴다.
 - 개인정보 필드는 반환하지 않는다(F-003 AC1). 수집 DB를 쓰게 되면 `deid_check='passed'` 판례만 반환한다(`pending`·`flagged` 제외). 법제처 판례는 법원이 비실명 처리한 공개본이다.
@@ -269,11 +286,17 @@ q: string (필수, 공백이면 EMPTY_INPUT, 100자 이하); limit?: number (1~2
 - `id` = 법제처 판례일련번호(숫자). 전문은 주지 않는다(DEC-007, OQ-DM-05): 판시사항·판결요지, 둘 다 없을 때만 개인정보를 가린 본문 일부.
 - `citedStatutes`는 참조조문 원문에 적힌 "법령명 제N조"만 뽑는다. 같은 쉼표 목록에서 법령명 없이 이어지는 조문만 앞 법령명을 잇는다. "구 법령"·괄호 설명·"부칙"이 끼면 현행 조문과 다를 수 있어 `id: null`(링크 없음)로 원문 그대로 준다. `id`는 `/statutes/{id}` 형식이며 화면은 `?asOf=선고일`로 연다. 상세 1시간 120회(`details.reason: "lookup_hourly"`).
 
+- **참조판례·판결유형 (DEC-075 ⓑ)**: `citedCases: { label: string; caseNo: string }[]` — 법제처 참조판례 원문에서 사건번호가 든 토막만(공보 표기 괄호를 떼고, 자기 자신·중복 제외, 최대 12개). `decisionType: string | null` — 법제처 판결유형("판결"·"결정"). 화면은 참조판례를 누를 때만 그 사건번호로 `/cases`를 한 번 찾고, 인용 표기(기본·짧게·사건명 포함)는 이 값들을 잇기만 한다(`caseCitation`, lib/search/case-refs.ts).
+
 ### GET `/statutes/{id}?asOf=YYYY-MM-DD`
 `200 { ...StatuteRef, articleTitle, body, isCurrent: boolean, asOf?, versionAtDate?: StatuteRef | null, asOfNote?, notice }` — `id` = `법령명:제N조(의M)` (법령명 띄어쓰기 없음, URL 인코딩). 없으면 `404`.
 - `isCurrent` = 시행일이 오늘(한국 시각) 이전.
 - **그 날짜의 조문 (DEC-029 제안)**: `asOf`가 현행 시행일보다 앞선 과거 날짜면 법제처 연혁에서 그날 시행 중이던 버전의 같은 번호 조문을 가져와 `atDate: { lawName, articleNo, articleTitle, body, effectiveFrom, version: LawVersion, sameAsCurrent, diff: [{ type: "same"|"removed"|"added", text }] }`로 준다(`LawVersion` = `{ mst, lawName, effectiveFrom, promulgatedAt, promulgationNo, revisionType }`, `diff`는 그날 조문 → 현행 조문 줄 단위 비교). 그날 시행 버전이 없거나(제정 전·폐지 후) 같은 번호 조문이 없거나 법제처 조회에 실패하면 만들지 않고 `atDate: null` + `asOfNote`. 조문 번호가 바뀐 경우는 따라가지 않는다.
 - `asOf`가 시행일 이후이고 오늘 이전이며 조문이 지금 시행 중이면 그 시점에도 같은 조문이므로 `versionAtDate` = 현행 ref. 그 밖(시행일 이전·미래 날짜·시행 전 조문)은 시점별 조문을 만들지 않고 `versionAtDate: null` + `asOfNote` (F-004 AC1 — 판결 당시 조문 제공은 OQ로 남김).
+
+### GET `/statutes/{id}/compare?from=YYYY-MM-DD&to=YYYY-MM-DD` · GET `/statutes/{id}/history` (DEC-075 ⓔ)
+- 비교 → `{ lawName, articleNo, from: Side, to: Side, diff: DiffPart[] | null, same: boolean | null, sameVersion: boolean, notice }`. `Side` = 찾았으면 `{ date, found: true, lawName, articleNo, articleTitle, body, version: LawVersion }`, 아니면 `{ date, found: false, note, version: LawVersion | null }`(제정 전·폐지 뒤·조문 없음·불러오지 못함 안내 — 내용을 만들지 않는다). 두 날짜에 시행 중이던 버전을 법제처 연혁에서 찾아 같은 번호 조문을 가져오고, 둘 다 있으면 줄 단위 비교(`diffLines`, from → to)를 싣는다. 날짜 꼴이 틀리거나 `from ≥ to`면 법제처 전에 `400 VALIDATION_ERROR`(`details.field`). 상한은 `LOOKUP_RATE`.
+- 개정 이력 → `{ lawName, articleNo, items: { mst, promulgatedAt, effectiveFrom, revisionType, changeReason }[], notice }` — 법제처 조문 개정 이력(`lsJoHstInf`)의 법령일련번호·공포일·조문 시행일(없으면 법령 시행일)·제개정구분명·변경사유를 그대로, 시행일 내림차순. 법령을 찾지 못하면 `404`. 개정의 영향·중요도는 판단하지 않는다.
 
 ### GET `/statutes/{id}/cases` (DEC-029 제안)
 `200 { items: CaseRef[], outcome, searchScopeNote, notice }` — 판결 본문에 "법령명 제N조"가 나오는 판례(법제처 본문 검색, 최대 6건). 관련도 점수 없음, 느슨한 대체 검색 없음. 상세 상한(`lookup_hourly`)에 함께 센다.
@@ -285,17 +308,35 @@ q: string (필수, 공백이면 EMPTY_INPUT, 100자 이하); limit?: number (1~2
 - AI 생성물이 없으므로 `notice` = `SEARCH_NOTICE`.
 
 ### GET `/laws/{name}/{view}` (DEC-029 제안)
-`name` = 법령명(약칭 가능, URL 인코딩), `view` = `articles` · `three-tier` · `old-new` · `history` · `annexes` · `impact`. 법령을 못 찾거나 없는 `view`면 `404`. 모든 응답에 `lawName`(정식 이름)·`sourceUrl`·`notice`. 상세 상한에 함께 센다.
-- `articles` → `{ articles: [{ articleNo, title, text, effectiveFrom }] }` — 현행 법령 전문(조문 단위). 화면은 보고 있는 조문을 따라 `GET /statutes/{id}/cases`로 판례 패널을 갱신한다.
+`name` = 법령명(약칭 가능, URL 인코딩), `view` = `easy` · `articles` · `three-tier` · `old-new` · `history` · `annexes` · `impact`. 법령을 못 찾거나 없는 `view`면 `404`. 모든 응답에 `lawName`(정식 이름)·`sourceUrl`·`notice`. 상세 상한에 함께 센다(`easy`만 따로 — 아래).
+- `easy` (DEC-074) → `{ easy: { lawName, summary: string[], who: string[], keyPoints: [{ title, body, articleNo }], issues: [{ question, articleNo }], virtualCases: [{ title, situation, lawSays, articleNo }], requirements: [{ text, articleNo }], alternatives: [{ title, body, articleNo }] }, articles: [{ articleNo, title, text, effectiveFrom }], realCases: [{ id, caseNo, caseName, court, decidedAt, sourceUrl }], realCasesFailed: boolean, foreignRecords: [{ id, kind, title, summary, date?, sourceUrl, source }], ai: { used: true } | { used: false, reason }, virtualNotice: string | null, sourceNote: string | null }` — 법령을 쉬운 말로 푼 설명. `easy`는 Haiku 1회 결과를 조문 원문과 대조해 거른 것이고(`notice` = `AI_NOTICE`), 무료 모드·예산 초과·모델 실패(`reason` = `free_mode` · `budget` · `daily_limit` · `cost_cap` · `model_failed` · `empty` · `no_articles`)면 조문 제목으로 만든 정리(모델 없음, `notice` = `SEARCH_NOTICE`). `realCases`는 법제처 판례 검색 결과만이고, 검색이 실패하면 `realCasesFailed: true`(판례 없음과 구분, 이때 가상 사례도 만들지 않는다). `foreignRecords`는 의료기기 법령일 때만 싣는 미국 FDA 공개 리콜 기록(openFDA, 원문 그대로·모델 없음·실패하면 빈 목록). 핵심 내용과 가상 사례는 그 법의 조문 번호(`articleNo`)가 있는 것만 온다. `virtualCases`는 실제 판례가 2건보다 적을 때만 채워지는 **AI가 만든 가상 사례**이고 그때 `virtualNotice`가 온다 — 실제 판례가 아니다. 하루 질문 횟수는 쓰지 않는다. 상한은 따로 센다(`law_easy`, 같은 네트워크 1시간 20회 → `429`). 같은 네트워크가 같은 법령을 모델로 만드는 것은 하루(24시간 고정 창) 20회까지이고(`LAW_EASY_DAILY_LIMIT`, 시도 기준), 넘으면 오류 없이 모델 없는 정리(`daily_limit`)를 준다 — 미리 만든 설명이 있는 법령은 세지 않는다. `cache-control: private, max-age=600`(판례 조회 실패·AI 없는 정리 응답은 `no-store`), 서버 저장 없음. **DEC-076**: `requirements`(성립 요건, 근거 조문이 있는 것만)·`alternatives`(법령에 어긋나지 않게 하는 방법 3~5개 — 법을 피하는 요령으로 읽히는 말은 버림)를 더 싣는다. 만든 설명은 `generated_results`(kind `law_easy`, key = 공백 없는 법령 이름)에 저장해 다시 쓰고, 저장된 설명·미리 만든 설명에 두 칸이 없으면 그 두 칸만 Haiku로 더 써서 덧붙인다(`want: "extra"`, 같은 상한·예산·하루 한도). 저장된 설명도 보여 주기 전에 지금 조문으로 다시 거른다. 판례 목록은 저장하지 않는다.
+- `articles` → `{ articles: [{ articleNo, title, text, effectiveFrom }] }` — 현행 법령 조문 전체(조문 단위, 화면은 접어 두고 누른 조문만 펼친다). 화면은 보고 있는 조문을 따라 `GET /statutes/{id}/cases`로 판례 패널을 갱신한다.
 - `three-tier` → `{ rows: [{ articleNo, title, text, delegations: [{ type, lawName, articleNo, title, text }] }] }` — 법제처 3단비교(위임조문).
 - `old-new?mst=` → `{ old, new: LawVersion | null, oldRows, newRows: [{ no, text, changed: string[] }] }` — 법제처 신구법 대조표. `mst` 없으면 현행과 직전, 있으면 그 버전과 직전. 다른 법령의 `mst`면 `404`. `changed`는 법제처가 표시한 바뀐 부분.
 - `history` → `{ versions: LawVersion[] }` — 시행일 내림차순.
 - `annexes` → `{ items: [{ no, title, kind, fileUrl, pdfUrl }] }` — 별표·서식 목록과 법제처 파일 주소(인증키가 든 주소는 주지 않음).
 - `impact` → `{ articleCount, lower: [{ articleNo, title, delegations }], ordinances: [{ lawName, lawArticleNo, ordinanceId, ordinanceName, ordinanceArticleNo }], checks: [{ articleNo, title, phrase, linked }], impactNote, delegationNote }` — 법제처 3단비교·법령-자치법규 연계에 등록된 관계와, 조문의 위임 문구("대통령령으로 정한다" 등) 대비 연결 수. **영향 크기·중요도·입법 공백 여부는 판정하지 않는다**(절대 규칙 2).
 
+### GET·POST `/world-laws` (DEC-074)
+`?q=`(POST 본문 `{ q }`, 화면은 POST — F-007). 검색어 규칙·상한은 `/cases`와 같다(`search_hourly`, 100자 넘거나 개인정보로 보이면 `400 VALIDATION_ERROR`, 비면 `400 EMPTY_INPUT`).
+- `200 { items: WorldLawHit[], failed: CountryCode[], translated: { en?, ja? }, outcome: "grounded" | "no_result_in_scope", notice }` — `WorldLawHit` = `{ id, country, title, titleKo?, kind, citation?, snippet?, date?, sourceUrl, source, internal?, curated? }`. `country` = `kr` · `us` · `eu` · `jp` · `uk` · `ca` · `au` · `cn` · `intl`.
+- 국내는 법제처 법령 이름 검색(`internal` = `/laws/{이름}`), 해외는 그 요청에서 각국 정부 공개 API(미국 eCFR, 일본 e-Gov, 영국 legislation.gov.uk, 호주 Federal Register of Legislation)를 조회한 결과와 직접 고른 핵심 법령 목록(`curated: true`, 유럽연합·캐나다·중국은 목록만)이다. 저장하지 않는다.
+- 출처 하나가 실패하거나 6초를 넘기면 오류가 아니라 `failed`에 그 나라가 실린다. `translated`는 한국어 검색어를 고정 낱말표로 바꿔 해외 출처에 보낸 말(모델 번역 아님).
+- `title`은 공식 출처의 원어 그대로이고 번역하지 않는다. 관련도 순위·판정 없음. `notice` = `WORLD_NOTICE`(AI 생성물 없음).
+
+- 순서 (DEC-076): 국내(`kr`)를 먼저, 그 안에서는 자주 쓰는 법령 고정 목록(`CORE_LAWS`, lib/search/rank.ts) → 같은 법률의 시행령·시행규칙 묶음 → 법령 위계(헌법 → 법률 → 대통령령 → 총리령·부령) → 출처 순서. 해외는 핵심 법령(`curated`) → 나라 순서 → 출처 순서. 모델·관련도 점수를 쓰지 않는다.
+
+### POST `/search-answer` (DEC-076)
+본문 `{ q, mode: "search" | "research", focus: "cases" | "laws" }`. `q` 규칙은 `/cases`와 같다(100자 넘거나 개인정보로 보이면 `400 VALIDATION_ERROR`, 비면 `400 EMPTY_INPUT`), `mode`·`focus`가 다르면 `400 VALIDATION_ERROR`. 검색 상한(`search_hourly`)에 함께 센다. 하루 질문 횟수(절대 규칙 7)는 쓰지 않는다.
+- `200 { answer: SearchAnswer | null, ai: { used: true } | { used: false, reason }, reused, notice, virtualNotice }` — `reason` = `free_mode` · `budget` · `rate_limited` · `cost_cap` · `model_failed` · `off_topic`. AI 답을 못 만들어도 `200`이고 화면은 검색 결과 목록만 보인다. `notice` = `AI_NOTICE`.
+- `SearchAnswer` = `{ mode, focus, query, field, intent, summary[], usage[], conditions: [{ text, cite: { lawName, articleNo } | null, confirmed: { label, href } | null }], issues[], nextQueries[], laws: { domestic: AnswerLaw[], foreign: AnswerLaw[] }, cases: [{ id, caseNo, caseName, court, decidedAt, sourceUrl }], casesTotal, virtualCases: [{ title, situation, point }], searched: { ko[], en[], ja[] }, createdAt, updatedAt }`. `AnswerLaw` = `{ name, kind, country, href, sourceUrl, source, titleKo?, core? }`. 리서치(`mode: research`)만 `issues`를 채운다.
+- 순서: ① 개인정보 꼴이 없는 검색어면 저장해 둔 답(`generated_results`, kind = `mode`, key = `{focus}:{정규화한 검색어}`)을 먼저 본다 — 있으면 모델 없이 `reused: true`(목록이 3일 넘었으면 무료 검색으로 법령·판례 목록만 다시 찾아 덧붙인다) ② 없으면 무료 모드·남용 검사(`assertQuestionAllowed`, 절대 규칙 9)·새로 만드는 횟수(`search_answer` 같은 네트워크 1시간 30회, 관리자 모드 제외)·주간 예산(`tryAiQuota(SEARCH_ANSWER_WEIGHT)` = 2단위) ③ Haiku 해석(검색어 맥락 → 한국어·영어·일본어 검색 낱말, 관련 법령 이름 후보, 법률 무관이면 경고 하나를 세고 멈춤) → 법제처 법령 이름·판례 본문 검색 + `searchWorldLaws`(해석 낱말을 더함) → Haiku 답 쓰기(찾은 법령·판례 **이름만** 넘김, 판례가 없을 때만 가상 사례) → 성립 조건 근거 조문을 법제처에서 실존 확인(없다고 확인된 조건은 빼고, 확인된 것만 `confirmed`) ④ 실제 쓴 금액만 정산(`settleAiQuota`), 저장. 두 호출 합쳐 상한 $0.003(`SEARCH_ANSWER_COST_CAP_USD`), 재시도 없음.
+- 문장은 원문이 없는 글이라 숫자·조문 번호·사건번호·법원 이름·판례 낱말·유불리·단정 표현·개인정보 꼴이 든 줄을 버린다(`bareLineDrop`). 찾은 법령·판례·건수는 공식 사이트 결과를 코드가 센 것이다. 관련도·확률 표시 없음.
+
 ### GET·POST `/ordinances` · GET `/ordinances/{id}` · GET·POST `/admin-rules` (DEC-029 제안)
 - 자치법규 검색 → `{ items: [{ id, name, region, kind, effectiveFrom, promulgatedAt, sourceUrl }], outcome, searchScopeNote, notice }`, 상세 → `{ ...위 항목, articles: [{ articleNo, title, text }], notice }`. `id` = 법제처 자치법규일련번호.
 - 행정규칙 검색 → `{ items: [{ id, name, kind, agency, issuedAt, effectiveFrom, sourceUrl }], … }` — 현행만, 본문은 법제처 원문 링크로.
+- 법령 이름 검색 `/laws` → `{ items: [{ id, name, kind, agency, promulgatedAt, effectiveFrom, sourceUrl }], outcome, searchScopeNote, notice }` — 이름에 검색어가 든 현행 법령(법률·대통령령·총리령·부령). 정식 이름을 몰라도 낱말 일부("의료기기")로 찾는다. `id` = 법령일련번호(MST), `kind` = 법령구분명, 순서는 법제처 응답(가나다순) 그대로이고 관련도 순위를 매기지 않는다. 상세는 `/laws/{name}/{view}`. `limit` 기본 30·최대 100.
 - 검색어 규칙·상한은 `/cases`와 같다.
 
 ### POST `/casefiles/read` (F-015, DEC-052)
@@ -329,9 +370,10 @@ q: string (필수, 공백이면 EMPTY_INPUT, 100자 이하); limit?: number (1~2
 - **목록·만들기** `GET /matters` → `{ items: { id, title, updatedAt, counts: { docs, parties, issues, notes } }[] }` · `POST /matters` `{ title (80자 이하), data? }` → `201 { id, title, updatedAt, data }`. 계정당 30건(넘으면 `400` + `reason: "too_many_matters"`).
 - **한 건** `GET /matters/{id}` → `{ id, title, updatedAt, data }` · `PUT` `{ title?, data? }` → `{ id, updatedAt }` · `DELETE` → `{ deleted: true }`. 남의 사건·없는 사건·모양이 다른 번호는 똑같이 `404 NOT_FOUND`.
 - **`data`(MatterData)** `{ version: 1, summary, mySide, docs[], facts[], parties[], relations[], demands[], clauses[], issues[], notes[] }` — 모양은 lib/matters/model.ts. 서버가 모양·글자 수·개수·전체 크기(400KB)를 확인하고 모르는 키는 버린다. 이름은 그대로 저장하고 연락처·등록번호·계좌·주소 꼴은 저장 전에 가린다. 오류에는 필드 이름만 싣는다.
-- **서류 읽기** `POST /matters/read` `{ images, consent: { images: true, sensitive: true } }`(검증·동의는 `/casefiles/read`와 같다) → `{ reading: { doc, parties[], relations[], facts[], demands[], clauses: { ref, gist, url? }[] } | null, citations: { checked, removed, failed } | null, ai, notice }`. 사진은 Haiku 비전 호출 한 번에만 가고 저장하지 않는다. 읽은 결과(당사자 이름·서류 날짜 포함) 속 법령 조문·사건번호는 법제처 재조회로 실존이 확인된 것만 남는다(띄어 쓴 긴 법령 이름·「」 이름·앞 조문에 이어 쓴 조문까지 잡고, "같은 법 제N조"·"일본 민법"·"구 민법"처럼 법령을 정할 수 없는 조문은 재조회하지 않고 늘 가린다. 재조회 문자열에 당사자 이름이 섞이면 법제처로 보내지 않고 가린다. 재조회 전체는 25초 한도. 확인 안 된 것은 글에서 `〔확인 안 된 조문〕`·`〔확인 안 된 사건번호〕`로 가리고 조항 목록에서 뺀다, 재조회 실패면 `failed: true`로 모두 가림). 확인된 법령 조항에는 법제처 주소(`url`)가 붙는다. `citations`는 개수만 싣는다. 결과도 여기서 저장하지 않는다(화면이 사건 자료에 합쳐 `PUT`으로 저장).
-- **쟁점 정리** `POST /matters/issues` `{ text (10,000자 이하), matterId, personNames?, tier?, consent: true }` → `{ issues: { title, points: { text, label, url }[] }[], unknowns: string[], ai, notice }`. 글은 서버가 `scanInput` + 이름 목록으로 가린 뒤에만 모델·법제처 검색으로 보낸다. 이름 목록은 서버가 `matterId`의 저장된 당사자에서 직접 모으고(`maskNamesOf` — 개인 전부, 종류를 잘못 고른 사람 이름 꼴 포함) 브라우저가 보낸 `personNames`를 더한다. 남의 사건·없는 사건은 `404`, `matterId`가 없으면 `400`. `points`는 인용 검증을 통과하고 출처가 응답 목록에 있는 문단뿐이다. 동의가 없으면 `409 CONSENT_REQUIRED`.
+- **서류 읽기** `POST /matters/read` `{ images, consent: { images: true, sensitive: true } }`(검증·동의는 `/casefiles/read`와 같다) → `{ reading: { doc, parties[], relations[], facts[], demands[], clauses: { ref, gist, url? }[] } | null, citations: { checked, removed, failed } | null, ai, notice }`. 사진은 Haiku 비전 호출 한 번에만 가고 저장하지 않는다. 읽은 결과(당사자 이름·서류 날짜 포함) 속 법령 조문·사건번호는 법제처 재조회로 실존이 확인된 것만 남는다(띄어 쓴 긴 법령 이름·「」 이름·앞 조문에 이어 쓴 조문까지 잡고, "같은 법 제N조"·"일본 민법"·"구 민법"처럼 법령을 정할 수 없는 조문은 재조회하지 않고 늘 가린다. 재조회 문자열에 당사자 이름이 섞이면 법제처로 보내지 않고 가린다. 재조회 전체는 25초 한도. 확인 안 된 것은 글에서 `〔확인 안 된 조문〕`·`〔확인 안 된 사건번호〕`로 가리고 조항 목록에서 뺀다, 재조회 실패면 `failed: true`로 모두 가림). 확인된 법령 조항에는 법제처 주소(`url`)가 붙는다. `citations`는 개수만 싣는다. 결과도 여기서 저장하지 않는다(화면이 사건 자료에 합쳐 `PUT`으로 저장). **비로그인 체험(리뉴얼 화면, DEC-077)**: 본문에 `trial: true`가 있는 비로그인 요청만 받는다(없으면 전처럼 `401`) — 하루 질문 횟수를 다 썼으면 `401 LOGIN_REQUIRED`, 직접 적은 글은 남용 검사(`assertQuestionAllowed` → `422 OFF_TOPIC`·`REPETITIVE_INPUT`), 그 뒤 같은 네트워크 하루 `MATTER_TRIAL_RATE`회(읽기·쟁점 정리 합쳐, 넘으면 `429`)를 세고 예산 잡기·정산은 같다. 읽기는 하루 질문 횟수를 차감하지 않는다(서류 분석과 같이 뒤따르는 쟁점 정리에서 차감). 체험 결과는 저장하지 않고, `reading`의 개인 이름은 `인물 A` 꼴로 바꾼 뒤 모델로 보낼 때와 같은 가리기를 한 번 더 거쳐서 준다(`maskReadingNames` — 이름을 남기는 예외는 로그인 계정 전용).
+- **쟁점 정리** `POST /matters/issues` `{ text (10,000자 이하), matterId, personNames?, tier?, plan?, consent: true }` → `{ issues: { title, points: { text, label, url }[] }[], unknowns: string[], plan, ai, notice }`. `plan: true`(리뉴얼 화면, 2026-12-03)면 긴 질문 설정으로 돌려 사건 정리판(`plan` — 당사자 입장·예상 반론과 대응·챙길 자료, `screenPlan`을 거친 것)을 함께 주고 예산도 그 상한(`longDeepOf("light").weight`)으로 잡는다 — 이 길은 보낸 `tier`와 상관없이 Light(Haiku)로 고정한다. 없으면 `plan`은 `null`. 글은 서버가 `scanInput` + 이름 목록으로 가린 뒤에만 모델·법제처 검색으로 보낸다. 이름 목록은 서버가 `matterId`의 저장된 당사자에서 직접 모으고(`maskNamesOf` — 개인 전부, 종류를 잘못 고른 사람 이름 꼴 포함) 브라우저가 보낸 `personNames`를 더한다. 남의 사건·없는 사건은 `404`, `matterId`가 없으면 `400`. `points`는 인용 검증을 통과하고 출처가 응답 목록에 있는 문단뿐이다. 동의가 없으면 `409 CONSENT_REQUIRED`. **비로그인 체험(리뉴얼 화면, DEC-077)**: 본문에 `trial: true`가 있는 비로그인 요청만 받는다(없으면 전처럼 `401`) — 하루 질문 횟수를 다 썼으면 `401 LOGIN_REQUIRED`, 직접 적은 글은 남용 검사(`assertQuestionAllowed` → `422 OFF_TOPIC`·`REPETITIVE_INPUT`), 그 뒤 같은 네트워크 하루 `MATTER_TRIAL_RATE`회(읽기·쟁점 정리 합쳐, 넘으면 `429`)를 세고 예산 잡기·정산은 같다. 체험은 `matterId` 없이 받고(`matterId`가 붙은 비로그인 요청은 `401`, 가릴 이름은 화면이 보낸 `personNames` + `scanInput`·이름 꼴 가리기) 보낸 `tier`와 상관없이 Light(Haiku)로 고정한다. 쟁점 정리를 마치면 비로그인 하루 질문 1회를 쓰고(`consume_anon_question`), 모델이 법률 무관으로 보면 경고를 하나 센다.
 - **기업 조사** `POST /matters/company` `{ name (2~60자), matterId, isBusiness?, urls? (공개 http(s) 주소 4개까지), pasted? (6,000자 이하), personNames?, consent? }` → `{ report: { overview, products[], business, items[], basics[], unknowns[] } | null, sources: { title, url }[], found: { title, url }[], unread: string[], official: { places, corps, blogs }, links, ai, notice, sourceNotice }`. Opus 5.5 + Claude 웹 검색(4회)·웹 가져오기(6회, 글 3,000토큰까지) 도구를 쓴다. `sources`는 도구가 실제로 읽은 페이지, `found`는 검색 결과에 나온 페이지, `unread`는 준 링크 가운데 읽지 못한 것(자동 접근을 막은 것으로 확인된 네이버 블로그는 도구에 넘기지 않고 바로 여기에 싣는다). 사람 이름 꼴의 이름은 `reason: "not_business"`, 상호·기관 표지가 없는데 `isBusiness: true`(사용자의 "회사·기관 이름" 확인)가 없으면 `reason: "confirm_business"`, 개인 계정 사이트 링크는 `reason: "personal_site"`로 거절한다. 모델이 이름을 사람으로 보고 거절하면 `ai: { used: false, reason: "person" }`(쓴 금액은 정산)이고, 같은 이름으로 찾은 `official`은 빈 목록, `links`는 `[]`로 돌려준다. 로마자 사람 이름 꼴("Jane Doe")은 확인이 있어도 `not_business`(회사는 Inc.·Ltd. 같은 표지를 붙여 적는다). 결과에는 공개 자료 속 대표자 이름이 `basics`의 "대표자: …" 한 항목에만 남을 수 있고, 그 밖의 항목에서 사람 이름이 보이는 문장은 서버가 뺀다(DEC-053). 사용자별 하루 횟수는 공식 API를 부르기 전에 본다. 공식 API(네이버 지역·블로그 검색, 금융위)는 상호·기관 표지가 있는 이름이면 먼저 찾아 검색 요약문을 모델에 함께 주고, 표지 없이 `isBusiness`로만 통과한 이름은 모델이 회사로 보고 조사를 마친 뒤에만 찾는다(무료 모드·예산 초과·거절이면 보내지 않고 `official`은 빈 목록, `links`는 `[]`). 붙여 넣은 글에 민감정보가 보이면 `consent: true` 없이는 `409`. 붙여 넣은 글과 검색 요약문은 위 쟁점 정리와 같은 이름 목록(`matterId`의 당사자 + `personNames`)으로 가린 뒤 보낸다. 사설·로컬 주소나 연락처가 섞인 이름은 `400`. 평가·전망 문장과 검증하지 않은 조문·사건번호가 든 문장은 결과에서 뺀다.
+- **자동 정리 (DEC-073)** `POST /matters/auto` `{ matterId }` → `{ auto: { field, gist, sig, at } | null, title, ai, notice }`. 저장된 사건 자료로 법 분야(고정 목록 `MATTER_FIELDS`)·한 줄 요약과, 이름을 비워 만든 사건(`data.titleAuto`)이면 제목을 Haiku 5.5 1회로 만든다 — 화면용 자동 생성은 단계 선택과 상관없이 언제나 Haiku(사용자 절대 규칙 2026-11-27). 자료 지문(`autoSig`: 서류·사실·당사자·쟁점·요구 수와 사건 요약)이 그대로면 `reason: "unchanged"`, 자료가 비었으면 `"empty"`, 가린 글에 민감정보가 보이면 동의 화면이 없는 자동 경로라 보내지 않고 `"sensitive"`. 모델에는 쟁점 정리와 같은 방식으로 이름·연락처를 가린 글만 보낸다. 하루 횟수는 다른 사건 AI 기능과 따로 로그인 사용자 하루 120회(`MATTER_AUTO_RATE`, 임시값)로 세고, 쓰기 횟수 제한(`WRITE_RATE`)·전체 예산·금액 상한(요약과 같은 $0.002)도 받는다. 모델이 실패했거나 쓸 결과가 없으면 그 지문을 `data.autoFailedSig`에 남겨 같은 자료로 다시 부르지 않는다. 제목·요약의 숫자가 보낸 자료에 없으면 버리고, 저장(`PUT`) 때 브라우저가 보낸 `auto` 요약도 같은 규칙으로 다시 거른다. 결과는 읽은 뒤 사건이 고쳐지지 않았을 때만 저장하고(`updated_at` 조건) 목록 순서를 바꾸지 않는다. 단정·판정·유불리 표현, 검증하지 않은 조문·사건번호, 가림 표시·개인정보 꼴이 든 제목·요약은 버린다. `POST /matters`에서 `title`을 비우면 제목 "새 사건"·`titleAuto: true`로 만든다. 목록 `GET /matters`의 항목에는 `field`·`gist`·`summary`·`stale`(다시 정리할 때)이 더 붙는다.
 - **요약** `POST /matters/summarize` `{ text (6,000자 이하), matterId, personNames?, consent? }` → `{ lines: string[], ai, notice }`. 이름 목록은 쟁점 정리와 같다. 민감정보로 보이는 글은 `consent: true` 없이는 `409`. 단정·판정 표현과 검증하지 않은 조문·사건번호가 든 줄은 뺀다.
 - **AI 사용량**: 네 AI 경로는 사용자별 하루 30회(`429 RATE_LIMITED`, `reason: "matter_ai_daily"`, 관리자 모드 제외)와 전체 예산을 받는다. 무료 모드·예산 초과·상한 초과·읽지 못함은 오류가 아니라 `ai: { used: false, reason }`으로 알린다. 호출별 상한(임시값): 서류 읽기 $0.008 · 요약 $0.002 · 쟁점 정리는 고른 단계의 DeepSearch 상한. 기업 조사는 건당 상한이 없고(예산에서 $1.5를 잡아 두고 웹 검색 요금을 포함한 실제 금액으로 정산, 넘으면 넘은 몫을 더 차감) 전체 예산만 받는다. 예상 밖 오류로 실제 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 정산한다.
 
@@ -398,7 +440,7 @@ PRD의 법률 게이트는 F-010~F-012(`lawyer_verification`·`brief_posting`·`
 | 메서드 · 경로 | 인증 | 설명 | 게이트 키 | F-ID |
 |---|---|---|---|---|
 | GET `/procedures?caseType=` | user | 절차 단계·기간·난이도 라벨 | `procedure_guide` | F-014 |
-| POST `/documents/{kind}` (`demand-letter`·`lease-registration`·`payment-order`·`complaint`·`criminal-complaint`·`compensation-order`·`wage-petition`·`wage-advance`·`dismissal-remedy`·`dismissal-review`·`lease-mediation`·`civil-mediation`·`financial-mediation`·`property-disclosure`) | anon·user | 단계별 공식 서식 14종(lib/documents/README.md 표) 양식 채우기(템플릿, LLM 없음, 저장 안 함). 화면은 같은 `fillDocument`를 브라우저에서 실행하고 HWPX·DOCX·PDF도 브라우저에서 만들어 이 API를 쓰지 않는다 | — (DEC-055) | F-013 (DEC-022·025) |
+| POST `/documents/{kind}` (`demand-letter`·`lease-registration`·`payment-order`·`complaint`·`criminal-complaint`·`compensation-order`·`wage-petition`·`wage-advance`·`dismissal-remedy`·`dismissal-review`·`lease-mediation`·`civil-mediation`·`financial-mediation`·`property-disclosure`·`defamation-complaint`·`trade-fraud-complaint`·`obscenity-complaint`·`answer`·`order-objection`·`decision-objection`·`settlement`·`complaint-withdrawal`) | anon·user | 단계별 공식 서식 22종(lib/documents/README.md 표) 양식 채우기(템플릿, LLM 없음, 저장 안 함). 화면은 같은 `fillDocument`를 브라우저에서 실행하고 HWPX·DOCX·PDF도 브라우저에서 만들어 이 API를 쓰지 않는다 | — (DEC-055) | F-013 (DEC-022·025) |
 | POST `/documents/{kind}/draft` | 질문 소유자 | 초안 도우미(무료 AI 대리 작성): 질문 마스킹본으로 규칙 칸 + Haiku 사실관계·법적 근거 초안(1건 $0.0015, 저장 안 함) | — (DEC-055) | DEC-023·055 |
 | POST `/inquiries/{id}/agent/messages` | 소유자 | 방향 제안·동의/비동의 대화 | `consult_agent` | F-008 |
 | POST `/inquiries/{id}/summary` | 소유자 | 사건 요약서 생성 | `consult_agent` | F-008 AC2 |

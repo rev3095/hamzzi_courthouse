@@ -4,7 +4,7 @@
 // - 모델에 보내는 글(쟁점 정리·요약·기업 조사에 붙여 넣은 글)은 이름까지 가린 문장만 쓴다 (절대 규칙 4). 사진만 예외(DEC-052).
 // - 판정 항목이 없다. 단정 표현("반드시"·"무조건"·"100%")이 든 AI 문장은 뺀다 (절대 규칙 2).
 import { z } from "zod";
-import { isAssertive } from "@/lib/ai/policy";
+import { isAssertive, numberTokens } from "@/lib/ai/policy";
 import { ApiError } from "@/lib/api/errors";
 import {
   AGENCY_MARK,
@@ -17,11 +17,14 @@ import {
 import { CASE_NO, MERGED_SERIAL, articlesIn } from "@/lib/citations/patterns";
 import { maskContacts, nameAfterRelation, scanInput } from "@/lib/pii";
 import { statuteUrl } from "@/lib/search/normalize";
+import { LEANING } from "./preset-screen";
 import {
+  MATTER_FIELDS,
   MATTER_KINDS,
   MATTER_LIMITS,
   MATTER_SIDES,
   NOTE_KINDS,
+  composeAutoText,
   emptyMatter,
   type MatterData,
   type MatterReading,
@@ -120,6 +123,17 @@ export const MatterDataZ = z.object({
       }),
     )
     .max(L.notes),
+  // 자동 정리 (DEC-073): 서버가 Haiku로 붙이고 화면이 저장할 때 함께 돌아온다
+  auto: z
+    .object({
+      field: z.enum(MATTER_FIELDS),
+      gist: clean(L.line),
+      sig: z.string().max(40),
+      at: z.string().max(40),
+    })
+    .optional(),
+  titleAuto: z.boolean().optional(),
+  autoFailedSig: z.string().max(40).optional(),
 });
 
 const invalid = (field: string, reason: string) =>
@@ -140,6 +154,9 @@ export function parseMatterData(v: unknown): MatterData {
     const path = r.error.issues[0]?.path.filter((p) => typeof p === "string").join(".") || "data";
     throw invalid(`data.${path}`, "format");
   }
+  // 브라우저가 보낸 자동 정리(DEC-073)도 서버의 거르기(쓸 수 없는 문장·자료에 없는 숫자)를 다시 거친다 — 걸리면 정리를 버린다
+  const gist = r.data.auto?.gist;
+  if (gist && (unusable(gist) || !numbersFrom(gist, composeAutoText(r.data)))) delete r.data.auto;
   if (new TextEncoder().encode(JSON.stringify(r.data)).length > L.dataBytes) {
     throw invalid("data", "too_large");
   }
@@ -567,6 +584,77 @@ export function maskNamesOf(data: MatterData, extra: string[] = []): string[] {
   return [...new Set([...names, ...extra])].slice(0, 120);
 }
 
+/**
+ * 비로그인 체험용: 판독 결과에서 개인 이름을 "인물 A" 꼴로 바꾼다 (이름 표시 예외는 로그인 계정 전용 — 절대 규칙 4).
+ * 개인(person)과 사람 이름 꼴인 당사자의 이름을 모아, 당사자·관계·사실·요구·조항·서류 요지의 모든 글에서 바꾼다.
+ * 띄어 쓴 표기("김 가상")도 같은 이름으로 본다. 그 뒤 모든 글 칸을 모델로 보낼 때와 같은 가리기(scanInput + maskMore —
+ * 성씨 조각·관계어 뒤 이름 꼴·남은 번호)에 한 번 더 통과시켜 당사자 목록에 없는 이름을 줄인다.
+ */
+export function maskReadingNames(reading: MatterReading): MatterReading {
+  const names = [
+    ...new Set(
+      reading.parties
+        .filter((p) => p.kind === "person" || looksLikePersonName(p.name))
+        .map((p) => p.name.trim())
+        .filter((n) => n.length >= 2),
+    ),
+  ];
+  const label = new Map(
+    names.map((n, i) => [n, `인물 ${i < 26 ? String.fromCharCode(65 + i) : String(i + 1)}`]),
+  );
+  // 긴 이름부터 바꾼다 (짧은 이름이 긴 이름의 일부일 때)
+  const ordered = [...names].sort((a, b) => b.length - a.length);
+  const spaced = (n: string) =>
+    new RegExp(
+      [...n.replace(/\s+/g, "")]
+        .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("\\s*"),
+      "g",
+    );
+  const m = (s: string) =>
+    maskForModel(
+      ordered.reduce((t, n) => t.replace(spaced(n), label.get(n)!), s),
+      [],
+    ).text;
+  return {
+    doc: {
+      type: m(reading.doc.type),
+      title: m(reading.doc.title),
+      date: m(reading.doc.date),
+      gist: m(reading.doc.gist),
+    },
+    parties: reading.parties.map((p) => ({
+      ...p,
+      name: m(p.name),
+      role: m(p.role),
+      note: m(p.note),
+    })),
+    relations: reading.relations.map((r) => ({
+      from: m(r.from),
+      to: m(r.to),
+      label: m(r.label),
+    })),
+    facts: reading.facts.map((f) => ({ when: m(f.when), what: m(f.what) })),
+    demands: reading.demands.map((d) => ({ what: m(d.what), due: m(d.due) })),
+    clauses: reading.clauses.map((c) => ({ ...c, ref: m(c.ref), gist: m(c.gist) })),
+  };
+}
+
+/** 본문 { text, personNames? } — 비로그인 체험의 쟁점 정리 (저장된 사건이 없어 matterId를 받지 않는다) */
+export function parseTrialTextRequest(
+  body: unknown,
+  maxChars: number,
+): { text: string; personNames: string[] } {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (typeof b.text !== "string") throw invalid("text", "type");
+  if (!b.text.trim()) throw new ApiError("EMPTY_INPUT");
+  if (b.text.length > maxChars) throw invalid("text", "too_long");
+  const names = Array.isArray(b.personNames)
+    ? b.personNames.filter((n): n is string => typeof n === "string" && n.length <= 40).slice(0, 60)
+    : [];
+  return { text: b.text, personNames: names };
+}
+
 /** 사건 번호 (본문 matterId) — 가릴 이름을 서버가 모으는 데 쓴다 */
 export function parseMatterId(body: unknown): string {
   const id = ((body ?? {}) as Record<string, unknown>).matterId;
@@ -829,4 +917,68 @@ export function companyNoteBody(r: CompanyReport): string {
     ...block("기본 정보", r.basics),
     ...block("자료에서 확인하지 못한 것", r.unknowns),
   ].join("\n");
+}
+
+// --- 자동 정리 (DEC-073): 사건 제목·법 분야·한 줄 요약 ------------------------------------------
+
+/** 모델 출력 모양 (json_schema). 분야는 고정 목록에서만 */
+export const MATTER_AUTO_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "field", "gist"],
+  properties: {
+    title: { type: "string" },
+    field: { type: "string", enum: [...MATTER_FIELDS] },
+    gist: { type: "string" },
+  },
+} as const;
+
+const AUTO_TITLE_MAX = 30;
+
+/** 쓸 수 없는 문장: 가림 표시([이름1] 등)·개인정보 꼴·단정·판정·유불리·검증 전 조문·사건번호 (절대 규칙 1·2·4) */
+function unusable(s: string): boolean {
+  return (
+    /\[[^\]]*\d\]/.test(s) ||
+    scanInput(s).findings.length > 0 ||
+    isAssertive(s) ||
+    isJudging(s) ||
+    LEANING.test(s) ||
+    hasCitation(s)
+  );
+}
+
+/**
+ * 요약·제목의 숫자가 보낸 자료에 없으면 쓰지 않는다 (절대 규칙 3 — 모델이 숫자를 만들지 않게).
+ * 숫자는 낱말 단위로 비교하고("2026-10-01"의 10이 "10일"을 허용하지 않게), 한글 수사("두 달")도 자료에 있는 것만.
+ */
+export function numbersFrom(s: string, source: string): boolean {
+  const src = numberTokens(source.replace(/\[[^\]]*\]/g, " "));
+  const digits = new Set(src.digits);
+  const words = new Set(src.words);
+  const t = numberTokens(s);
+  return t.digits.every((d) => digits.has(d)) && t.words.every((w) => words.has(w));
+}
+
+/** 모델 출력 거르기. 쓸 수 없는 제목·요약은 비우고, 분야가 목록 밖이면 기타. source = 모델에 보낸 글 */
+export function screenAuto(
+  raw: unknown,
+  source?: string,
+): {
+  title: string;
+  field: (typeof MATTER_FIELDS)[number];
+  gist: string;
+} {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const tidy = (v: unknown, max: number) =>
+    typeof v === "string" ? v.normalize("NFKC").replace(/\s+/g, " ").trim().slice(0, max) : "";
+  let title = tidy(r.title, AUTO_TITLE_MAX + 10).replace(/^["'“”‘’]+|["'“”‘’.]+$/g, "");
+  if (title.length < 2 || title.length > AUTO_TITLE_MAX || unusable(title)) title = "";
+  if (source !== undefined && title && !numbersFrom(title, source)) title = "";
+  let gist = tidy(r.gist, L.line);
+  if (gist.length < 5 || unusable(gist)) gist = "";
+  if (source !== undefined && gist && !numbersFrom(gist, source)) gist = "";
+  const field = (MATTER_FIELDS as readonly string[]).includes(r.field as string)
+    ? (r.field as (typeof MATTER_FIELDS)[number])
+    : "other";
+  return { title, field, gist };
 }

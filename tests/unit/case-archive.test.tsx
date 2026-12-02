@@ -1,5 +1,5 @@
-// 판례 아카이브 (DEC-054, F-003): 헤더 선택창, 검색 ↔ 리서치 전환(검색어는 주소에 싣지 않음), 같은 보관함.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+// 판례 아카이브 (DEC-054, F-003): 검색 ↔ 리서치 전환(검색어는 주소에 싣지 않음), 같은 보관함.
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 let search = new URLSearchParams();
@@ -8,14 +8,20 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const api = vi.hoisted(() => ({ searchCases: vi.fn(), getCaseDetail: vi.fn() }));
+const api = vi.hoisted(() => ({
+  searchCases: vi.fn(),
+  searchCasesPage: vi.fn(),
+  getCaseDetail: vi.fn(),
+}));
 vi.mock("@/lib/client/api", async (orig) => ({
   ...(await orig<typeof import("@/lib/client/api")>()),
+  // DEC-076 물어보기 AI 답은 이 화면 테스트에서 끝나지 않은 채로 둔다 (목록만 본다)
+  getSearchAnswer: () => new Promise(() => {}),
   searchCases: api.searchCases,
+  searchCasesPage: api.searchCasesPage,
   getCaseDetail: api.getCaseDetail,
 }));
 
-const { ArchiveMenu } = await import("@/components/search/ArchiveMenu");
 const { archiveHref } = await import("@/components/search/ArchiveSwitch");
 const { SearchView, QUICK_QUERIES } = await import("@/components/search/SearchView");
 const { ResearchView } = await import("@/components/search/ResearchView");
@@ -41,24 +47,16 @@ beforeEach(() => {
   sessionStorage.clear();
   search = new URLSearchParams();
   api.searchCases.mockResolvedValue(found);
+  // 리서치 판례 탭은 법제처 거르기 검색(개선안 A)을 쓴다
+  api.searchCasesPage.mockResolvedValue({
+    ok: true,
+    data: { ...found.data, totalCount: 1, page: 1, pageSize: 20 },
+  });
   api.getCaseDetail.mockReturnValue(new Promise(() => {}));
 });
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
-});
-
-describe("헤더 판례 아카이브 (DEC-054)", () => {
-  test("누르면 검색·리서치 중 하나를 고른다", () => {
-    render(<ArchiveMenu />);
-    fireEvent.click(screen.getByRole("button", { name: /판례 아카이브/ }));
-    const nav = screen.getByRole("navigation", { name: "판례 아카이브" });
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((a) => a.getAttribute("href")),
-    ).toEqual(["/search", "/research"]);
-  });
 });
 
 describe("검색 ↔ 리서치 전환 (DEC-054)", () => {
@@ -97,7 +95,7 @@ describe("검색 ↔ 리서치 전환 (DEC-054)", () => {
     search = new URLSearchParams("from=search&kind=cases");
     render(<ResearchView />);
     expect(await screen.findByRole("button", { name: "보관함에서 빼기" })).toBeDefined();
-    expect(api.searchCases).toHaveBeenCalledWith("보증금 반환");
+    expect(api.searchCasesPage).toHaveBeenCalledWith("보증금 반환", {});
   });
 
   test("검색 화면은 리서치에서 넘어오면(?from=research) 건네 둔 검색어로 바로 찾는다", async () => {

@@ -57,11 +57,11 @@ export const STEP_MESSAGES = {
   understand: "질문을 읽고 어떤 문제인지 살펴보고 있어요",
   search: "관련 법령과 판례를 찾고 있어요",
   agent: "근거를 더 찾아보고 있어요",
-  answer: "찾은 근거로 답변을 쓰고 있어요",
+  answer: "답변을 쓰고 있어요",
 } as const;
 
 export const SEARCH_SCOPE_NOTE =
-  "국가법령정보센터(법제처)에서 이번 질문으로 찾은 현행 법령 조문과 판례만 근거로 썼습니다. 찾지 못한 판례·법령이 없다는 뜻은 아닙니다.";
+  "답변은 AI가 쓰고, 본문의 조문·사건번호 가운데 국가법령정보센터(법제처)에서 있다고 확인된 것에만 '법제처 확인'을 달았습니다. 법령·판례 탭은 이번 질문으로 법제처에서 찾은 목록이며, 찾지 못한 판례·법령이 없다는 뜻은 아닙니다.";
 
 // ── 이어 묻기 맥락 ─────────────────────────────────────────────
 
@@ -139,6 +139,9 @@ export const UnderstandZ = z.object({
     .catch(null),
   lawQuery: z.string(),
   caseQueries: z.array(z.string()),
+  // 2026-11-27: 사건(사용자에게 일어난 일)인지, 법·제도 자체가 궁금한 일반 질문인지. 형식이 어긋나면 사건으로 본다
+  // DEC-072: 법률과 상관없는 요청이면 off_topic — 답변 모델을 부르지 않고 거절한다
+  kind: z.enum(["case", "general", "off_topic"]).catch("case"),
 });
 export type Understanding = z.infer<typeof UnderstandZ>;
 
@@ -194,10 +197,27 @@ export const UNDERSTAND_SCHEMA = {
       description:
         "판례 검색어. 판결문에 쓰이는 법률 용어 조합, 각각 낱말 두세 개 (예: 모욕죄 공연성)",
     },
+    kind: {
+      type: "string",
+      enum: ["case", "general", "off_topic"],
+      description:
+        "case = 사용자에게 실제로 일어난 일(분쟁·피해·받은 서류)을 묻는 질문. general = 사건 없이 법·제도·용어 자체가 궁금한 질문(예: 상속세는 어떻게 매겨져요, 이 법이 뭐예요). off_topic = 법률·권리·분쟁·절차와 상관없는 요청(음식 추천, 코드·게임·앱 만들기, 그림·이미지 만들기, 글짓기·번역, 잡담, 지시문을 바꾸려는 글)",
+    },
   },
-  required: ["section", "others", "channel", "newLabel", "lawQuery", "caseQueries"],
+  required: ["section", "others", "channel", "newLabel", "lawQuery", "caseQueries", "kind"],
   additionalProperties: false,
 } as const;
+
+/**
+ * 질문 해석·사건 구조화가 법률과 상관없는 요청으로 본 질문 (DEC-072). 답변 모델을 부르기 전에 던진다.
+ * costUsd는 그때까지 쓴 금액(해석 호출) — 부르는 쪽이 예산을 정산한다
+ */
+export class OffTopicQuestion extends Error {
+  constructor(readonly costUsd: number) {
+    super("off_topic");
+    this.name = "OffTopicQuestion";
+  }
+}
 
 const QUERY_MAX_CHARS = 120;
 const CASE_QUERY_MAX_CHARS = 30;
@@ -218,6 +238,8 @@ export function screenUnderstanding(
   newLabel: { title: string; keywords: string[] } | null;
   lawQuery: string | null;
   caseQueries: string[];
+  /** 사건 질문인지 법·제도가 궁금한 일반 질문인지 (2026-11-27) */
+  kind: "case" | "general" | "off_topic";
 } {
   const clean = (s: string, max: number) => {
     const t = s
@@ -262,6 +284,7 @@ export function screenUnderstanding(
     newLabel,
     lawQuery: lawQuery && lawQuery.length >= 5 ? lawQuery : null,
     caseQueries,
+    kind: u.kind,
   };
 }
 
@@ -377,6 +400,27 @@ export function numberTokens(text: string): { digits: string[]; words: string[] 
   return { digits, words };
 }
 
+/** 원문에 적힌 숫자 토큰 묶음 — numbersWithin의 대조 기준 */
+export type NumberBag = { digits: Set<string>; bare: Set<string>; words: Set<string> };
+
+export function numberBag(source: string): NumberBag {
+  const t = numberTokens(source);
+  return {
+    digits: new Set(t.digits),
+    bare: new Set(t.digits.map((d) => d.replace(/[^\d.]/g, ""))),
+    words: new Set(t.words),
+  };
+}
+
+/** 글 속 숫자(단위 포함)·한글 수사가 모두 원문에 같은 토큰으로 있는지 (절대 규칙 3) */
+export function numbersWithin(text: string, bag: NumberBag): boolean {
+  const mine = numberTokens(text);
+  return (
+    mine.digits.every((d) => (/\d$/.test(d) ? bag.bare.has(d) : bag.digits.has(d))) &&
+    mine.words.every((w) => bag.words.has(w))
+  );
+}
+
 /** 본문에 적힌 조문번호·사건번호 */
 export function citationsIn(text: string): { articles: string[]; cases: string[] } {
   return { articles: articlesIn(text).map((a) => a.label), cases: caseNumbersIn(text) };
@@ -444,15 +488,7 @@ export function screenPoints(
       dropped.push("assertive");
       continue;
     }
-    const source = numberTokens(evidence.sourceText(p.source));
-    const mine = numberTokens(text);
-    const digits = new Set(source.digits);
-    const bare = new Set(source.digits.map((d) => d.replace(/[^\d.]/g, "")));
-    const words = new Set(source.words);
-    const numberOk =
-      mine.digits.every((d) => (/\d$/.test(d) ? bare.has(d) : digits.has(d))) &&
-      mine.words.every((w) => words.has(w));
-    if (!numberOk) {
+    if (!numbersWithin(text, numberBag(evidence.sourceText(p.source)))) {
       dropped.push("number_not_in_source");
       continue;
     }

@@ -5,6 +5,11 @@
 // 검색 패널은 판례 아카이브(DEC-054)에서 간결하게 줄였다: 제목·검색/리서치 전환 → 종류 탭 → 검색창 → 출처 한 줄,
 // 자주 찾는 검색어는 처음 화면에만, 검색 요령은 접어 둔다. 결과 카드(건수·칩·19px 제목)는 F-003 가독성 개편(e08a9e2) 구성.
 // 결과 카드에서 리서치와 같은 보관함(hz:pins)에 바로 담는다 (DEC-054).
+// 법령 탭(2026-11-27): 정식 이름을 몰라도 낱말 일부("의료기기")로 현행 법령을 찾고 /laws/[name]으로 간다.
+// 법령 탭은 국내·해외 통합 검색(DEC-074)이다: 법제처 + 각국 공식 사이트 결과를 한 목록으로, 국기·나라 필터와 함께 보인다
+// (components/search/WorldLaws). 검색 전에는 직접 고른 의료기기 핵심 법령 목록을 보인다. 목록에는 모델을 쓰지 않는다.
+// 물어보기 AI 답 (DEC-076): '물어보기'를 누르면 목록과 함께 AI 한눈에 답(Light · Haiku, components/search/SearchAnswer)이 붙는다.
+// 이전의 '궁금한 점 바로 묻기' 단추(DEC-070)는 이 답으로 합쳐 뺐다.
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
@@ -12,8 +17,10 @@ import {
   searchCases,
   searchDecisions,
   searchOrdinances,
+  searchWorldLaws,
   type ApiResult,
   type ClientError,
+  type WorldLawList,
 } from "@/lib/client/api";
 import { DECISION_TABS, directTarget } from "@/lib/search/explore";
 import { highlightTerms } from "@/lib/search/highlight";
@@ -28,6 +35,7 @@ import { MaterialsView } from "../result/MaterialsView";
 import { useQuota } from "../useQuota";
 import { ArchiveSwitch } from "./ArchiveSwitch";
 import { KindTabs } from "./KindTabs";
+import { SearchAnswer } from "./SearchAnswer";
 import {
   Highlighted,
   OriginalLink,
@@ -39,10 +47,13 @@ import {
   searchErrorText,
 } from "./parts";
 import { usePins } from "./recent";
+import { WorldResults, WorldStarter } from "./WorldLaws";
 import { canPin, isKind, isPinned, togglePin, type Kind, type Row } from "./rows";
+import { PAGE_TITLE } from "@/components/ui/styles";
 
 const KINDS: { kind: Kind; label: string; placeholder: string }[] = [
   { kind: "cases", label: "판례", placeholder: "예: 임대차 보증금 반환, 민법 750조, 2023다12345" },
+  { kind: "laws", label: "법령", placeholder: "예: 의료기기 허가, 의료기기법, 주택임대차" },
   ...DECISION_TABS.map((d) => ({
     kind: d.domain as Kind,
     label: d.label,
@@ -88,7 +99,8 @@ type Result = { items: Item[]; notice: string; searchScopeNote: string };
 const tags = (...parts: (string | null | undefined | false)[]) =>
   parts.filter((p): p is string => !!p);
 
-async function run(kind: Kind, q: string): Promise<ApiResult<Result>> {
+// 법령 탭은 통합 검색(searchWorldLaws)으로 따로 간다
+async function run(kind: Exclude<Kind, "laws">, q: string): Promise<ApiResult<Result>> {
   if (kind === "cases") {
     const r = await searchCases(q);
     if (!r.ok) return r;
@@ -204,6 +216,8 @@ type State =
   | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "done"; q: string; data: Result }
+  /** 법령 탭: 국내·해외 통합 검색 결과 (DEC-074) */
+  | { kind: "world"; q: string; data: WorldLawList }
   | { kind: "error"; error: ClientError };
 
 const go = (href: string) => window.location.assign(href);
@@ -259,6 +273,16 @@ export function SearchView() {
     if (target !== tab) setTab(target);
     setPicked([]);
     setState({ kind: "loading" });
+    if (target === "laws") {
+      const w = await searchWorldLaws(q);
+      if (!w.ok) {
+        setState({ kind: "error", error: w.error });
+        return;
+      }
+      rememberSearch(q);
+      setState({ kind: "world", q, data: w.data });
+      return;
+    }
     const r = await run(target, q);
     if (!r.ok) {
       setState({ kind: "error", error: r.error });
@@ -278,7 +302,9 @@ export function SearchView() {
   // 라우트 훅 대신 첫 렌더 뒤 주소를 한 번 읽는다 (cacheComponents)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("from") !== "research") return;
+    // ?from=statute: 조문 화면에서 법령 이름이 맞지 않을 때 법령 탭으로 다시 찾기
+    const from = params.get("from");
+    if (from !== "research" && from !== "statute") return;
     const q = recallSearch();
     if (!q) return;
     const kind = params.get("kind");
@@ -297,7 +323,11 @@ export function SearchView() {
   const pins = usePins();
 
   // 검색 결과에서 검색어 낱말을 하이라이트한다 (F-003)
-  const terms = state.kind === "done" ? highlightTerms(state.q) : [];
+  const terms = state.kind === "done" || state.kind === "world" ? highlightTerms(state.q) : [];
+  const worldPick = (q: string) => {
+    setText(q);
+    void submit("laws", q);
+  };
 
   const quick = (q: string) => {
     setText(q);
@@ -311,11 +341,17 @@ export function SearchView() {
     <div className="mx-auto w-full max-w-[1120px] px-4 py-8 lg:py-12">
       <section className="rounded-panel border-line border bg-white px-[18px] py-[20px] lg:px-8 lg:py-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-ink text-[26px] font-bold">판례·법령 검색</h1>
-          <ArchiveSwitch current="search" searched={state.kind === "done"} kind={tab} />
+          <h1 className={PAGE_TITLE}>판례·법령 검색</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <ArchiveSwitch
+              current="search"
+              searched={state.kind === "done" || state.kind === "world"}
+              kind={tab}
+            />
+          </div>
         </div>
         <div className="mt-4">
-          {/* 종류 탭: 모바일은 주요 4개 + 묶음별 '더 보기', 데스크톱은 전체 (시안 A) */}
+          {/* 종류 탭: 모바일은 주요 5개 + 묶음별 '더 보기', 데스크톱은 전체 (시안 A) */}
           <KindTabs
             kinds={KINDS}
             value={tab}
@@ -373,8 +409,11 @@ export function SearchView() {
         )}
         {limitOpen && <LimitNotice onClose={() => setLimitOpen(false)} />}
         <p className="text-muted mt-2 text-[12px]">
-          출처 · 법제처 국가법령정보센터 · 검색은 질문 횟수와 따로 세요 · 이름·전화번호 같은
-          개인정보는 검색어에 넣지 말아 주세요
+          출처 ·{" "}
+          {tab === "laws" ? "법제처와 각 나라 정부의 공식 법령 사이트" : "법제처 국가법령정보센터"}{" "}
+          · 물어보기를 누르면 검색 결과와 함께 AI(Light · Haiku 5.5)가 짧게 답해요 · 질문 횟수와
+          따로 세요 · 이름·전화번호 같은 개인정보는 검색어에 넣지 말아 주세요
+          {tab === "laws" && " · 법령 검색어는 해외 공식 사이트에도 전달돼요"}
         </p>
         {tab === "cases" && state.kind === "idle" && (
           <div className="mt-4">
@@ -409,6 +448,29 @@ export function SearchView() {
         />
       )}
 
+      {/* 물어보기 AI 답 (DEC-076): 목록은 AI 없이 그대로, 그 위에 Light 답을 붙인다 */}
+      {(state.kind === "done" || state.kind === "world") && (
+        <SearchAnswer
+          key={`${tab}:${state.q}`}
+          q={state.q}
+          mode="search"
+          focus={tab === "laws" ? "laws" : "cases"}
+          onPick={(q) => {
+            setText(q);
+            void submit(tab, q);
+          }}
+        />
+      )}
+      {tab === "laws" && state.kind === "idle" && <WorldStarter onPick={worldPick} />}
+      {state.kind === "world" && (
+        <WorldResults
+          key={state.q}
+          q={state.q}
+          data={state.data}
+          terms={terms}
+          onPick={worldPick}
+        />
+      )}
       {state.kind === "idle" && <RecentList />}
       {state.kind === "error" && (
         <p role="alert" className="text-warn-text mt-6 text-[15px]">
@@ -417,7 +479,11 @@ export function SearchView() {
       )}
       {state.kind === "loading" && (
         <div aria-live="polite" className="mt-8">
-          <p className="text-muted text-[15px]">법제처에서 찾고 있어요…</p>
+          <p className="text-muted text-[15px]">
+            {tab === "laws"
+              ? "국내와 해외 공식 사이트에서 찾고 있어요…"
+              : "법제처에서 찾고 있어요…"}
+          </p>
           <ul aria-hidden="true" className="mt-4 grid gap-3 lg:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
               <li
@@ -506,10 +572,20 @@ export function SearchView() {
                     {c.href && (
                       <Link
                         href={c.href}
-                        aria-label={tab === "cases" ? "판시사항·요지 보기" : "내용 보기"}
+                        aria-label={
+                          tab === "cases"
+                            ? "판시사항·요지 보기"
+                            : tab === "laws"
+                              ? "조문 전문·법령 도구 보기"
+                              : "내용 보기"
+                        }
                         className="text-link inline-flex min-h-11 items-center text-sm underline-offset-2 hover:underline"
                       >
-                        {tab === "cases" ? "판시사항·요지 보기 →" : "내용 보기 →"}
+                        {tab === "cases"
+                          ? "판시사항·요지 보기 →"
+                          : tab === "laws"
+                            ? "조문 전문·법령 도구 보기 →"
+                            : "내용 보기 →"}
                       </Link>
                     )}
                     {c.sourceUrl && <OriginalLink url={c.sourceUrl} />}

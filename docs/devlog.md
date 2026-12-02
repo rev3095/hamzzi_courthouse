@@ -1,6 +1,6 @@
 # devlog — 햄찌법원 개발 아카이브
 
-2026-10-18 ~ 2026-11-26 동안 세션 19개가 남긴 작업 기록 526건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
+2026-10-18 ~ 2026-12-03 동안 세션 27개가 남긴 작업 기록 559건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
 
 - 디자인 버전(검색·필터·세션 트리·커밋 색인): [`docs/devlog/index.html`](devlog/index.html) — 그림·데이터를 모두 담은 한 파일이라 이 파일만 내려받아 어느 PC에서나 브라우저로 열 수 있다(글꼴은 인터넷 연결 시 Google Fonts).
 - Claude Code 섹션(VS Code 세션의 답변 전문, 최신순): [`docs/devlog/claude-code.md`](devlog/claude-code.md) — `scripts/build_devlog_claude_code.py`로 만든다.
@@ -10,7 +10,7 @@
 
 ## 세션 계층
 
-- **메인 개발 (Legal tech 플랫폼 개발 계획)** — Claude Desktop · 2026-10-18 ~ 2026-11-24 · 기록 175건  
+- **메인 개발 (Legal tech 플랫폼 개발 계획)** — Claude Desktop · 2026-10-18 ~ 2026-11-24 · 기록 177건  
   기획·설계부터 데모 개발·병합·배포까지 맡은 최상위 세션. 일을 나눠 다른 세션들을 시작하고 결과를 합쳤다.
   - **햄찌법원 개발 재개 (Phase 3 준비)** — Claude Desktop · 2026-10-19 ~ 2026-11-19 · 기록 49건  
     메인 개발 세션이 시작한 세션. 법제처 수집기와 DB 테이블에서 시작해 korean-law-mcp 어댑터, AI 분석·인용 검증·analyze API, 무료/Pro 모드 전환, 화면·정책 초안·배포, 검색·피드백·삭제·파기·헬스체크까지 데모의 대부분을 구현했다.
@@ -38,20 +38,110 @@
     서류 분석에만 쓰이던 이미지 첨부를 홈 질문창·검색·이어 묻기·DeepSearch로 넓히고, Haiku 판독 결과를 답변과 시각화에 쓰는 작업. 계획 승인 뒤 사건 진행이 main에 들어간 다음 구현한다.
   - **분야별 비서 에이전트(내집마련·고소미·중고천국)** — Claude Desktop · 2026-11-24 · 기록 0건  
     전·월세/임대(내집마련), 온라인 명예훼손·성희롱 등 소규모 사건(고소미), 중고 거래 사기(중고천국) 비서를 별도 스타일 페이지·챗봇 채팅·메뉴·홈 묶음으로 넣는 작업. 계획 먼저.
-  - **서류 분석·사건 진행 이어서 (재검토 위반 고치기)** — Claude Desktop · 2026-11-24 · 기록 0건  
+  - **서류 분석·사건 진행 이어서 (재검토 위반 고치기)** — Claude Desktop · 2026-11-24 · 기록 2건  
     VS Code 세션의 서류 분석·사건 진행을 이어받아 legal-reviewer 재검토 위반 2건과 판독 개선, 쟁점 정리 실호출, 법무 검토 항목을 마무리하는 하위 세션.
+    - **헤더 '사건' 메뉴 — 진행·정리 고르기, 사건 목록 자동 정리** — Claude Desktop · 2026-11-27 · 기록 1건 · PR 61, 64, 65, 66  
+      주 메뉴에 '사건'을 두고 사건 진행·사건 정리를 고르게 하며, 사건 목록을 한 줄 목록과 Haiku 자동 정리로 바꾸고, 내 세션 사이드바와 사진 용도별 갈 곳을 만든다(DEC-073). 세션 보고 기준.
   - **서류 분석 예제 프리셋 5건·Pro Max xhigh** — Claude Desktop · 2026-11-25 · 기록 6건 · PR 30  
     서류 분석(F-015) 예제 프리셋을 실제 서류 분석과 같은 길로 실호출해 만들고(실제 서면 양식 2건·600자 넘는 가상 사건 3건), 실제 양식 2건은 사용자 계정 기록에도 남긴다. 도중에 Pro Max를 Opus 5.5 effort xhigh로 바꾸라는 요청이 더해졌다.
-    - **서류 판독에서 '성+○○' 꼴 이름 가리기** — Claude Desktop · 2026-11-25 ~ 2026-11-26 · 기록 2건 · PR 40  
+    - **서류 판독에서 '성+○○' 꼴 이름 가리기** — Claude Desktop · 2026-11-25 ~ 2026-11-26 · 기록 6건 · PR 40, 48  
       서류 분석 예제를 만들다 legal-reviewer가 찾은 빈틈: 서비스 판독 거르기(screenReading)가 '박○○'처럼 이미 일부 가린 이름을 그대로 내보냈다. 사건 개요·요구·당사자에 들어가기 전에 ○○○로 가린다.
+  - **답변 먼저·인용 확인은 나중 / 질문 남용 막기 / 새 사건 만들기 창** — Claude Desktop · 2026-11-27 · 기록 10건 · PR 63, 67, 76  
+    모든 답변 경로에서 답변을 먼저 쓰고 법제처 인용 확인은 그 뒤에 하도록 순서를 바꾸고(DEC-071), 질문창에 법률과 상관없는 요청이나 같은 글 반복으로 유료 모델을 쓰게 하는 것을 막는 판별·안전장치를 만든다(DEC-072, 절대 규칙 9).
+  - **판례 검색·리서치 기능 추가 (개선안 A~E)** — Claude Desktop · 2026-11-26 ~ 2026-11-27 · 기록 1건 · PR 60, 62, 68, 69, 70, 71, 74  
+    판례 검색·리서치 화면을 업무용으로 넓힌다: 법제처에서 다시 거르기·전체 건수, 판례 상세 보강, 보관함 정리, 사건 진행 노트로 보내기, 조문 두 날짜 비교·개정 이력(DEC-075). 앞서 판례 아카이브 질문창·법령 이름 검색(DEC-070)도 이 세션이 했다. 세션 보고 기준.
+  - **법령 검색: Haiku 해석·쉬운 설명·결과 저장 재사용** — Claude Desktop · 2026-11-27 · 기록 3건 · PR 73, 75  
+    검색의 '물어보기'를 누르면 Haiku가 검색어 맥락을 해석해 국내·국외 법령을 다시 찾고 요약·구조도·성립 조건·사례를 보이며, 법령 화면은 원문 대신 요약·사례·구조도·성립 요건·법령에 어긋나지 않는 대안을 먼저 보이고, 검색으로 생성된 결과는 저장해 재사용한다(DEC-076). 세션 보고 기준.
+  - **기능·User Flow·UI/UX 전면 개정 — 화면 방식 고르기** — Claude Desktop · 2026-11-30 ~ 2026-12-03 · 기록 1건 · PR 78  
+    기존 화면은 그대로 두고, 같은 서비스를 다른 화면 틀(리뉴얼 베타)로 고를 수 있게 뼈대를 만든 뒤 리뉴얼 설계·구현 세션을 시작한다. 세션 보고 기준.
+    - **리뉴얼(베타) 화면 설계·구현** — Claude Desktop · 2026-12-03 · 기록 3건 · PR 79, 80  
+      대화창 없이 민사·형사와 원고·피고를 고르면 사실관계·시간축·쟁점·대응·문서 작성으로 이어지는 리뉴얼 화면과 비로그인 체험(DEC-077). 세션 보고 기준.
 - **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)** — VS Code · 2026-11-18 ~ 2026-11-20 · 기록 71건  
   VS Code에서 시작해 lexdiff 기능 범위의 판례·법령 탐색을 독자 구현하고, 문서 작성 검증, 답변 단계 선택, DeepSearch, 예시 답변 확대, 질문 해석 라벨링까지 이어 간 개발 세션.
 - **서류 이미지 분석·사건 진행 (VS Code)** — VS Code (Claude Code) · 2026-11-24 · 기록 11건  
   사용자가 올린 법률 서류 이미지를 Haiku로 읽어 상황·쟁점·당사자 구도를 정리하고 관계도로 보여 주는 이미지 첨부 기능과, 로그인 사용자용 '사건 진행' 화면(변호사의 사건 진행 흐름대로 정보를 쌓아 가는 정리 도구)을 만드는 VS Code 세션.
+- **국내·해외 법령 통합 검색 + 법령 쉬운 설명 (VS Code)** — VS Code (Claude Code) · 2026-11-27 · 기록 5건 · PR 73  
+  의료기기법 위주로 국내·해외 법령 검색을 한 번에 하고 국내/해외·나라별로 거르며, 법령 화면은 원문보다 요약·쟁점·실제 판례를 먼저 보여 디지털 문해력이 낮은 사람도 이해하게 한다(DEC-074). 세션 보고 기준.
+- **CLAUDE.md 점검 (/init)** — Claude Desktop · 2026-11-30 · 기록 1건 · PR 77  
+  CLAUDE.md에서 빠진 화면 틀 규칙(DEC-067)·사건 자동 생성 Haiku 고정·새 폴더를 더한다. 커밋 기준.
 
 ---
 
 ## 날짜별 기록
+
+### 2026-12-03 (목)
+
+#### 메인 개발 (Legal tech 플랫폼 개발 계획)
+
+- `20:00` **[보고] devlog 따라잡기·다음 개발 계획 보고** — 사용자 지시로 PR 76~80을 devlog에 더하고, 남은 일(PR 80 병합, 운영 DB generated_results 적용, 리뉴얼 실테스트, 공개 전 점검)을 다음 개발 계획으로 정리했다.
+
+##### ↳ 기능·User Flow·UI/UX 전면 개정 — 화면 방식 고르기
+
+
+###### ↳ ↳ 리뉴얼(베타) 화면 설계·구현
+
+- `01:38` **[feature] 리뉴얼(베타) 화면 — 민형사·원고/피고 흐름, 시간축, 쟁점·대응, 문서 편집기 (PR 79)** — 대화창 없이 민사·형사(하나 또는 둘 다)와 원고·피고(한쪽)를 고르면 흐름이 정해진다. 원고는 사실관계·증거 → 동그라미 시간축·인물 관계·자료 → 내용증명부터 문서 작성, 피고는 받은 자료 올리기(압축은 브라우저 메모리에서만 푼다) → 읽고 정리 → 쟁점·대응 방향·상대가 내세울 수 있는 말 → 답변서 등. 문서 편집기는 공식 서식을 불러와 고치고 hwpx·docx·pdf·pptx·텍스트로 브라우저 안에서 내보낸다. 새 AI 경로 없이 /matters/read·/matters/issues(Haiku 고정)만 쓴다. legal-reviewer 반영, Haiku 실호출 1회(가상 사연) 통과. 세션 보고 기준. ([`d5d4184`](https://github.com/rev3095/hamzzi_courthouse/commit/d5d4184), F-016)
+- `01:54` **[feature] 리뉴얼 비로그인 체험 (DEC-077)** — 사용자 결정으로 로그인 없이도 리뉴얼 흐름을 체험한다 — 아무것도 저장하지 않고(화면 메모리만), 결과의 개인 이름은 '인물 A' 꼴로 바꾸며, 하루 질문 횟수를 다 썼으면 받지 않고 쟁점 정리를 마칠 때 1회를 쓴다. 읽기는 같은 네트워크 하루 상한(임시값)으로 묶고, 직접 적은 글은 남용 검사(절대 규칙 9)를 먼저 거친다. 기존 /matters와 사건 저장은 계속 로그인 전용. 02:02 병합(109b49e). 세션 보고 기준. ([`92e603b`](https://github.com/rev3095/hamzzi_courthouse/commit/92e603b), [`109b49e`](https://github.com/rev3095/hamzzi_courthouse/commit/109b49e), DEC-077)
+- `04:57` **[수정] 리뉴얼 문서 편집기에서 주민등록번호·생년월일 빈칸 빼기 (PR 80, 병합 전)** — 사용자 결정으로 리뉴얼 문서 편집기가 공식 서식의 주민등록번호·생년월일 빈칸을 싣지 않고 '낼 때 직접 적기' 안내를 보인다. 기존 /documents 화면은 그대로. 모든 서식에 두 글자가 없음을 테스트로 확인, legal-reviewer 확인된 위반 없음. 세션 보고 기준. ([`5235899`](https://github.com/rev3095/hamzzi_courthouse/commit/5235899), F-007)
+
+### 2026-11-30 (월)
+
+#### 메인 개발 (Legal tech 플랫폼 개발 계획)
+
+
+##### ↳ 기능·User Flow·UI/UX 전면 개정 — 화면 방식 고르기
+
+- `19:01` **[feature] 화면 방식 고르기(기존 | 리뉴얼 베타) 뼈대 · 헤더 BETA 빼기 (PR 78)** — 헤더의 BETA 표시를 빼고, 기존 홈 맨 위에 '화면: 기존 | 리뉴얼(베타)' 고르기를 넣었다(기본은 기존, 이 브라우저에만 기억 hz:ux). 리뉴얼은 같은 서비스의 다른 화면 틀이고 질문 보내기·횟수·검사는 기존 경로 그대로다. 23:38 병합(8b5bf0f). 세션 보고 기준. ([`822cb20`](https://github.com/rev3095/hamzzi_courthouse/commit/822cb20), [`8b5bf0f`](https://github.com/rev3095/hamzzi_courthouse/commit/8b5bf0f))
+
+#### CLAUDE.md 점검 (/init)
+
+- `18:49` **[수정] CLAUDE.md 빠진 규칙 더하기 (PR 77)** — /init 점검으로 CLAUDE.md에 화면 틀 규칙(DEC-067: 주 메뉴는 lib/nav/sections.ts 한 곳, 아래쪽 고정 요소는 탭바·안내 버튼 자리를 피함, 맨 위 제목·버튼은 components/ui/styles.ts), 새 서식은 /documents 묶음에도 넣기, 사건 자동 AI 생성은 Haiku 고정, 새 폴더(components/nav·ui·sessions, lib/nav)를 더했다. 코드는 바꾸지 않았다. 18:51 병합(0108ea9). 커밋 기준. ([`388f75d`](https://github.com/rev3095/hamzzi_courthouse/commit/388f75d), [`0108ea9`](https://github.com/rev3095/hamzzi_courthouse/commit/0108ea9), DEC-067)
+
+### 2026-11-27 (금)
+
+#### 메인 개발 (Legal tech 플랫폼 개발 계획)
+
+- `06:17` **[확인] main 최신본 배포 확인** — 사용자 지시로 현재 버전을 확인했다. main 작업 폴더에 커밋할 변경은 없었고, origin/main 최신 커밋의 Vercel 운영 배포가 완료 상태였다. 국내·해외 법령 통합 검색(PR 73)과 답변 속도 보고서(PR 44)는 아직 병합 전이다. ([`e363a6b`](https://github.com/rev3095/hamzzi_courthouse/commit/e363a6b))
+
+##### ↳ 서류 분석·사건 진행 이어서 (재검토 위반 고치기)
+
+- `05:55` **[결정] 사진 분류 학습은 하지 않는다** — 사진 학습 데이터 저장 방식을 묻던 안건을, 학습을 하지 않는 것으로 정리했다. 사진은 지금처럼 판독에만 쓰고 저장하지 않으며 화면 안내·개인정보처리방침은 그대로 둔다(세션 보고 기준). (DEC-052)
+- `06:05` **[수정] CLAUDE.md 코드와 어긋난 3곳 바로잡기 (PR 72 병합)** — 긴 질문 자동 DeepSearch는 없어진 LONG_DEEP(Opus xhigh)이 아니라 고른 단계의 긴 질문 설정 longDeepOf(tier)로, 단계를 보내지 않으면 기본은 Pro로, xhigh 사용 금지를 맞춰 적었다. CI 통과 뒤 병합(병합 커밋 f1445f4). ([`f1445f4`](https://github.com/rev3095/hamzzi_courthouse/commit/f1445f4), DEC-062, DEC-069)
+
+###### ↳ ↳ 헤더 '사건' 메뉴 — 진행·정리 고르기, 사건 목록 자동 정리
+
+- `05:49` **[확인] PR 61·64·65·66 차례로 병합·배포** — 주 메뉴 '사건'(진행·정리 전환, PR 61), 사건 목록 한 줄 목록과 Haiku 자동 정리 — 제목·법 분야·한 줄 요약, 건당 상한 $0.002·하루 120회(PR 64), 내 세션 사이드바(대화·사건 묶음, 이름 바꾸기·삭제, PR 65), 사진 용도로 갈 곳 정하기 — 일반 사진은 일반 답변, 사건 서류는 로그인 시 새 사건으로(PR 66). 병합 지시가 다른 세션을 거쳐 전달돼 자동 권한 검사에 막혔다가, 사용자가 그 세션에서 직접 지시해 병합했다. 결정 번호 겹침은 DEC-070 → DEC-073으로 풀었다. 배포 성공, 실제 사진으로 용도를 얼마나 맞게 가르는지는 확인하지 않았다(세션 보고 기준). ([`139740a`](https://github.com/rev3095/hamzzi_courthouse/commit/139740a), [`a3bd7de`](https://github.com/rev3095/hamzzi_courthouse/commit/a3bd7de), [`6111a83`](https://github.com/rev3095/hamzzi_courthouse/commit/6111a83), [`3fbe9a5`](https://github.com/rev3095/hamzzi_courthouse/commit/3fbe9a5), F-015, F-016, DEC-073)
+
+##### ↳ 답변 먼저·인용 확인은 나중 / 질문 남용 막기 / 새 사건 만들기 창
+
+- `04:42` **[feature] 답변 먼저, 인용 확인은 나중 (DEC-071)** — 일반 답변·DeepSearch·전문 에이전트 모두 답변 모델에 법제처 근거 목록을 넘기지 않고 먼저 답한다. 법제처 검색은 답변과 동시에 돌려 근거 목록·절차에 쓰고, 답변 뒤 본문의 조문·사건번호(법령 이름이 본문에 적힌 것만)를 법제처에서 실존 확인한다. 없다고 확인된 인용이 든 문단은 빼고, 있다고 확인된 것은 '법제처 확인' 링크(주소는 이번 요청 근거 목록에 있을 때만)를 단다. 조회 실패는 그대로 둔다. 판례 아카이브에서 사용자가 고른 판례만 답변 전에 넘기는 예외로 둔다. ([`ce1e5db`](https://github.com/rev3095/hamzzi_courthouse/commit/ce1e5db), F-005, DEC-071)
+- `04:50` **[확인] legal-reviewer 3회 검토 반영** — 1차: 결과 아래 출처 안내·진행 문구·검증 탭·기능 가이드·안내 챗봇이 '법제처 근거로 썼다/원문 대조했다'고 말하던 5곳, 근거 목록으로 법령을 짐작하던 경로, 짐작한 법령 이름으로 만든 대체 주소를 고쳤다. 2차: 사건 진행 쟁점 정리가 확인 안 된 인용이 섞인 문단을 근거로 붙이던 것을 고쳤다. 병합 충돌 해결분 재검토 위반 없음. ([`ceaf408`](https://github.com/rev3095/hamzzi_courthouse/commit/ceaf408), F-005, DEC-071)
+- `04:55` **[확인] 실호출 확인 1회 (Pro 2문항, 약 $0.024)** — 사용자가 승인한 계획대로 1회만 돌렸다. 각 약 11초, 진행 단계가 해석 → 답변 → 법제처 확인 순서로 나오고, 사건 질문에 '법제처 확인' 링크 2건이 붙었다. 임시 테스트 파일은 지웠다. (DEC-071)
+- `05:00` **[문제] 결정 번호 DEC-070 겹침 → DEC-071로** — 올리기 직전 main을 보니 판례 아카이브 질문창(다른 세션)이 DEC-070을 먼저 썼다. 이 작업을 DEC-071로 바꾸고 main을 병합했다. ([`8a038e0`](https://github.com/rev3095/hamzzi_courthouse/commit/8a038e0), DEC-070, DEC-071)
+- `05:05` **[확인] PR 63 병합·배포** — CI(web·collector) 통과 뒤 병합했고(병합 커밋 05a504d) Vercel 운영 배포 완료를 확인했다. ([`05a504d`](https://github.com/rev3095/hamzzi_courthouse/commit/05a504d), DEC-071)
+- `05:20` **[확인] 오탐 검사와 legal-reviewer 2회 반영** — 1차 검토에서 실제 피해 사연(식중독 보상, 앱 외주 대금, 사진 합성 유포, 근저당 설정, 투자 리딩방 등)이 법률 무관으로 막히는 오탐이 나와, 요청 꼴은 짧은 부탁·명령으로 끝날 때만 막고 법률 낱말을 늘렸다. 가림 표시가 반복으로 잡히던 것, 이어 묻기 같은 질문 판정, 공용 IP 경고, 구조화 비용 정산 누락도 고쳤다. 예시·평가 문항·커뮤니티 정답 묶음·사용자 제공 사례 1,696건에서 차단 0건(무료 검사, DB 사용자 질문은 쓰지 않음). ([`8040d91`](https://github.com/rev3095/hamzzi_courthouse/commit/8040d91), DEC-072)
+- `05:27` **[feature] 질문 남용 막기 (DEC-072, 절대 규칙 9)** — 세 겹으로 막는다. ① 무료 규칙 판별: 80자 이하 부탁·명령 꼴의 법률 무관 요청(음식·코드·게임·이미지·글짓기·번역)·잡담·코드 붙여 넣기, 같은 문장·구절 반복·도배, 지시문 바꾸기를 저장·모델 호출 전에 거절(422 OFF_TOPIC·REPETITIVE_INPUT). ② 모델 판별: 질문 해석 kind off_topic·사건 구조화 offTopic이면 검색·답변 모델 전에 멈추고 쓴 금액만 정산. ③ 경고 한도: 지시문 바꾸기·모델 판별 거절이 1시간에 5번이면 그 창 동안 429. 10분 안에 분석한 같은 질문은 앞의 결과로 보낸다(409 DUPLICATE_QUESTION). 관리자 모드 면제, 오류·로그에는 이유 코드만. ([`8040d91`](https://github.com/rev3095/hamzzi_courthouse/commit/8040d91), F-001, DEC-072)
+- `05:30` **[확인] PR 67 병합·배포** — 사용자 지시로 CI 통과 뒤 병합했고(병합 커밋 97aa454) Vercel 운영 배포 완료를 확인했다. 운영 사이트에서 실제 질문으로는 확인하지 않았다. ([`97aa454`](https://github.com/rev3095/hamzzi_courthouse/commit/97aa454), DEC-072)
+- `16:48` **[feature] 새 사건 만들기 창(단계별)·사건 목록 모양 다듬기** — 사건 메뉴의 이름 입력란을 DeepSearch 입력 창처럼 단계를 나눈 '새 사건 만들기' 창으로 바꿨다 — ① 시작 방법(서류부터 올리기 / 직접 적어서 시작) ② 이름·내 입장·상대방(종류 칩)·있었던 일(줄 앞 날짜는 날짜 칸으로)·요구·한 줄 요약, 모두 선택, 예시 채워 보기 ③ 담길 항목 수 확인. 칸을 사건 자료로 바꾸는 규칙(lib/matters/start.ts)은 모델을 쓰지 않고 판정 항목을 만들지 않는다. 서류부터 시작하면 자료 탭, 직접 적었으면 개요 탭에서 연다. 내 사건·가상 사건 목록은 리스트 꼴을 두고 줄마다 떨어진 둥근 칸·넓은 여백·자료/쟁점 수 칩·목록 머리 건수·불러오는 중 빈 줄로 다듬었다. legal-reviewer 확정 위반 없음, 권고 4건 반영(AI 사용 범위 문구, 예시의 기간 표현 빼기, 예시 상호를 기호로, 가림 안내 단정 낮춤). 단위 테스트 2,401개·typecheck·docs:check·빌드 통과, 무료 모드 미리보기로 데스크톱·모바일 확인. ([`f80af0d`](https://github.com/rev3095/hamzzi_courthouse/commit/f80af0d), F-016)
+- `17:03` **[확인] PR 76 병합·배포** — 사용자 지시로 PR 76을 main에 병합했다(abbfc8a). CI 통과, Vercel 운영 배포 완료. 로그인 화면이라 배포 사이트에서 직접 열어 보지는 않았다. ([`abbfc8a`](https://github.com/rev3095/hamzzi_courthouse/commit/abbfc8a), F-016)
+
+##### ↳ 판례 검색·리서치 기능 추가 (개선안 A~E)
+
+- `06:06` **[feature] 판례 검색·리서치 개선 A~E 병합 (PR 68·69·70·71·74, DEC-075)** — ⓐ 리서치 판례 탭에서 법원·선고 연도·정렬을 법제처에서 다시 걸러 찾고 전체 건수·더 보기(20건씩), 사건 종류 칩. ⓑ 판례 상세에 보관함 담기·인용 표기 형식 복사·참조판례 칩·같은 조문이 나오는 판례. ⓒ 보관함 정리 화면(폴더·메모·내보내기, 이 기기에만). ⓓ 보관함 자료를 사건 진행 노트로 보내기. ⓔ 조문 두 날짜 비교·조문 개정 이력. 모두 모델 없음·관련도 판정 없음(SEARCH_NOTICE). PR마다 무료 검사·빌드·legal-reviewer 통과. 결정 번호가 다른 세션과 겹쳐 DEC-072 → DEC-075로 바꿨다. 배포된 사이트에서는 확인하지 않았다(세션 보고 기준). ([`9b3f81a`](https://github.com/rev3095/hamzzi_courthouse/commit/9b3f81a), [`ccc5c6e`](https://github.com/rev3095/hamzzi_courthouse/commit/ccc5c6e), F-003, F-004, F-016, DEC-075)
+
+##### ↳ 법령 검색: Haiku 해석·쉬운 설명·결과 저장 재사용
+
+- `07:02` **[feature] 검색 '물어보기' AI 답 · 법령 화면 구조화 · 목록 순서 · 결과 저장 (DEC-076)** — /search·/research의 물어보기는 Haiku가 검색어를 해석해 넓혀(예: 의료기기법 → 의료기기) 국내·국외 법령을 다시 찾고, 요약·구조도·적용 범위·성립 조건·실제 사례·관련 법령을 보인다(리서치는 법원별 건수·확인할 쟁점·요건 표·법령 위계). '궁금한 점 바로 묻기' 버튼은 뺐고 판례 상세는 '이 판례 물어보기'로. 법령 화면은 요약 → 실제 사례 → 구조도 → 성립 요건 → 법령에 어긋나지 않는 대안 3~5개 순서이고, 실제 사례가 없으면 표시를 붙인 가상 사례 2건, 원문은 접는다. 목록은 국내 먼저 → 자주 쓰이는 법령 고정 목록 → 법률·시행령·시행규칙 위계 순(모델·관련도 점수 없음, 화면에 규칙 표시). 생성 결과는 새 표 generated_results에 누가 찾았는지 없이 저장해 같은 검색에 다시 쓰고 내용을 덧붙인다 — 개인정보로 보이는 검색어·이름 하나만 친 검색어는 저장하지 않고 판례 전문은 저장하지 않는다. 사이트 이용으로 동의한다는 안내는 이용약관·개인정보처리방침·개발자 화면에 적었다(사용자: 변호사 상담 완료). 하루 질문 횟수를 쓰지 않고, 같은 네트워크 1시간 30회 + 주간 예산, 건당 상한 $0.003. 세션 보고 기준. ([`186ceb0`](https://github.com/rev3095/hamzzi_courthouse/commit/186ceb0), F-003, F-004, DEC-076)
+- `07:11` **[확인] legal-reviewer 2회 반영** — 꼭 고칠 1건: 이미지로 저장하는 구조도에 AI 고지가 빠져 있었다. 권고 10건도 반영 — 대안은 근거 조문이 있을 때만, 빠져나가기 꼴 문구 거르기, AI가 법률 무관으로 본 검색어는 남용 경고로 세지 않고 10분 동안 답을 건너뜀, 이름 하나만 친 검색어 저장 안 함 등. 단위 테스트 2,388개·typecheck·eslint·docs:check·빌드 통과, 개발 DB 마이그레이션 적용·db:verify 199/199, 로컬 무료 모드 화면 확인. 세션 보고 기준. ([`1ab9bcd`](https://github.com/rev3095/hamzzi_courthouse/commit/1ab9bcd), [`b3c0b9b`](https://github.com/rev3095/hamzzi_courthouse/commit/b3c0b9b), DEC-076)
+- `07:12` **[확인] PR 73·75 병합·배포** — 국내·해외 법령 통합 검색·쉬운 설명(PR 73, DEC-074)과 이 작업(PR 75)을 main에 병합했다(병합 커밋 32b9ea5). CI 통과, Vercel 배포. 실제 Haiku 답은 아직 만들어 보지 않았다(유료 호출 0건). 세션 보고 기준. ([`32b9ea5`](https://github.com/rev3095/hamzzi_courthouse/commit/32b9ea5), DEC-074, DEC-076)
+
+#### 국내·해외 법령 통합 검색 + 법령 쉬운 설명 (VS Code)
+
+- `05:56` **[feature] 국내·해외 법령 통합 검색 (PR 73, 병합 전)** — /search 법령 탭과 GET·POST /world-laws: 법제처와 각국 공식 공개 API(미국 eCFR, 일본 e-Gov, 영국 legislation.gov.uk, 호주 legislation.gov.au)를 실시간으로 함께 찾고, 유럽연합·캐나다·중국은 직접 고른 핵심 법령의 공식 링크만 둔다. 전체/국내/해외/나라별 필터와 국기·나라 이름, 의료기기 핵심 법령 29건, 고정 낱말표로 검색어를 바꾸며(모델 번역 없음) 모델·저장·긁기 없음. 세션 보고 기준. ([`0cdcfb5`](https://github.com/rev3095/hamzzi_courthouse/commit/0cdcfb5), F-004, DEC-074)
+- `05:56` **[feature] 법령 쉬운 설명 (PR 73, 병합 전)** — /laws/[name] 기본 탭: 한눈에 보기 → 누구에게 → 핵심 내용 → 쟁점 → 실제 판례(법제처만) → 해외 공개 기록(의료기기 법령은 FDA 리콜) → 가상 사례 → 원문(접힘). Haiku 1회(건당 상한 $0.004), 조문 전체와 대조해 거르고, 가상 사례는 실제 판례가 2건보다 적을 때만 'AI가 만든 가상 사례 · 실제 판례 아님' 꼬리표와 함께 보인다. 단위 테스트 2,320건·빌드 통과, legal-reviewer 3회 반영, 유료 호출 0건(실제 모델 출력은 아직 확인 안 함). 세션 보고 기준. ([`0cdcfb5`](https://github.com/rev3095/hamzzi_courthouse/commit/0cdcfb5), F-004, DEC-074)
+- `06:14` **[구현] 법령 쉬운 설명 미리 만들기 — 국내 법령 8개 (사용자 승인 유료 1회)** — 법령 탭 목록의 국내 법령 8개(의료기기법·시행령·시행규칙, 체외진단의료기기법, 의료기기산업 육성 및 혁신의료기기 지원법, 디지털의료제품법, 약사법, 첨단재생의료 및 첨단바이오의약품 안전 및 지원에 관한 법률)를 Haiku로 미리 만들어 lib/search/easy/data.json에 넣었다. 금액 상한은 8 × $0.004 = $0.032(실제 금액은 확인 못 함). 이 법령들은 화면을 열어도 모델을 부르지 않는다. legal-reviewer가 지적한 문장 약 20곳을 손으로 다듬고, 근거 조문이 엇갈린 가상 사례 2개를 뺐다. 세션 보고 기준. ([`9043a6a`](https://github.com/rev3095/hamzzi_courthouse/commit/9043a6a), F-004, DEC-074)
+- `06:14` **[결정] 같은 법령 쉬운 설명은 하루 20회 (사용자 결정)** — 같은 네트워크에서 같은 법령을 모델로 만드는 시도는 24시간 창에 20회까지(LAW_EASY_DAILY_LIMIT). 넘으면 오류 없이 모델 없는 조문 제목 정리로 보인다(reason daily_limit). 범위를 '네트워크별'로 해석했고, 사이트 전체 기준인지는 사용자에게 확인 요청 중이다. 세션 보고 기준. ([`9043a6a`](https://github.com/rev3095/hamzzi_courthouse/commit/9043a6a), DEC-074)
+- `06:14` **[확인] main의 DEC-075(판례 검색·리서치 개선)와 합치기** — main을 병합했다. typecheck·eslint·단위 테스트 2,349건·docs:check·빌드 통과. PR 73은 아직 병합 전. 세션 보고 기준. ([`2ddc3cf`](https://github.com/rev3095/hamzzi_courthouse/commit/2ddc3cf), DEC-074, DEC-075)
 
 ### 2026-11-26 (목)
 
@@ -63,8 +153,12 @@
 
 ###### ↳ ↳ 서류 판독에서 '성+○○' 꼴 이름 가리기
 
+- `06:19` **[문제] legal-reviewer 1·2차 지적 — 붙여 쓴 꼬리·한 자리 가림, 고치다 생긴 O/X 표 오탐** — 1차: '박○○씨가'·'박○○측은'처럼 조사가 붙은 꼴, '홍*동'·'홍길*' 같은 한 자리 가림, 다른 가림 기호(〇·□·전각 Ｏ), 상호 뒤 대표자 이름이 그대로 남았다. 2차: 이를 넓히자 서류의 O/X 표와 각주('이행X', '이자* 연 5%')가 ○○○로 바뀌어 사실이 지워졌고, 두 글자 성('황보○○')과 ■·◎·▲ 기호가 빠졌다(보고 기준). (F-015, DEC-052)
+- `06:19` **[수정] 가림 규칙을 lib/pii로 옮기고 한 자리 가림은 좁게** — 가림 규칙은 lib/pii maskSurnameStubs로 두고 서류 판독(maskMore·orgNameOf)이 부른다. 질문·커뮤니티 등 다른 입력 경로의 scanInput에는 넣지 않았다(이름 개수·동의 흐름이 바뀌어 따로 정할 일). 가림 기호 둘 이상은 뒤에 무엇이 붙어도 가리고, 한 자리 가림은 이름이 끝나는 자리나 호칭·조사 앞에서만 도형 기호로 본다 — O/X 표·각주는 그대로 두는 테스트를 더했다. 3차 재검토에서 확인된 위반 없음(커밋 기준). ([`a20d791`](https://github.com/rev3095/hamzzi_courthouse/commit/a20d791), F-015, DEC-052)
 - `06:19` **[수정] 서류 판독에서 성+○○ 꼴 이름 가리기** — 판독 거르기가 '박○○'·'김OO'·'홍*동'처럼 성 한 글자와 가림 표시가 붙은 꼴을 사건 개요·요구·당사자 이름에 넣기 전에 ○○○로 바꾼다. 상호 표지가 붙은 이름과 '○○시'·'○○지방법원'은 그대로 둔다. 전체 단위 테스트 2,031개 통과, legal-reviewer 재검토에서 확인된 위반 없음(보고 기준). ([`a20d791`](https://github.com/rev3095/hamzzi_courthouse/commit/a20d791), F-015, DEC-052)
 - `06:34` **[확인] PR 40 병합** — CI(web·collector) 통과를 확인하고 사용자 지시로 병합했다(병합 커밋 be58667). ([`be58667`](https://github.com/rev3095/hamzzi_courthouse/commit/be58667), F-015, DEC-052)
+- `16:16` **[수정] 띄어 쓴 '박 ㅇㅇ씨' 꼴 가리기, NFKC로 바뀐 'ㅇ' 빈틈 막기 (PR 48)** — 사용자 요청으로 PR 40에서 남겨 둔 띄어 쓴 꼴을 고쳤다. 호칭(씨·님·귀하·직함+님) 앞이나 역할어·'성명:' 바로 뒤에서만 ○○○로 바꾸고, '원고 금 ○○원'·'피고 반 ○○%' 같은 금액·비율과 '고 ○○○ 님'(故)은 그대로 둔다. 고치다 찾은 빈틈: 서류 판독은 글을 NFKC로 맞추는데 'ㅇ'이 다른 글자(U+110B)로 바뀌어 붙여 쓴 '박ㅇㅇ'도 실제 경로에서 가려지지 않고 있었다. legal-reviewer 3회 검토 반영(역할어 뒤 금액 자리를 가리던 오탐 등), 마지막 검토 위반 없음. 전체 단위 테스트 2,041개·빌드 통과, PR 48을 열었다(커밋 기준). ([`909f650`](https://github.com/rev3095/hamzzi_courthouse/commit/909f650), F-015, DEC-052)
+- `19:21` **[확인] PR 48 병합** — CI(web·collector) 통과를 확인하고 사용자 지시로 병합했다(병합 커밋 6678610). ([`6678610`](https://github.com/rev3095/hamzzi_courthouse/commit/6678610), F-015, DEC-052)
 
 ### 2026-11-25 (수)
 
@@ -891,6 +985,13 @@
 | 2026-11-20 | VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티) | 기간 예산은 $95 그대로(오전의 $80은 해석 차이), 같은 네트워크 하루 100회는 추천안대로 유지. | DEC-050 |
 | 2026-11-24 | 메인 개발 (Legal tech 플랫폼 개발 계획) | 서류 PDF는 사진과 같이 동의 뒤 그대로 판독에 보낸다(문서는 글만 꺼내 가린 뒤). | DEC-052 |
 | 2026-11-25 | 서류 분석 예제 프리셋 5건·Pro Max xhigh | Pro Max 답변을 Opus 5.5 effort xhigh로 올리고 출력·시간·상한을 실측에 맞춰 늘린다(일반 $0.6, DeepSearch $1.2). | DEC-050 |
+| 2026-11-27 | 답변 먼저·인용 확인은 나중 / 질문 남용 막기 / 새 사건 만들기 창 | 모든 답변 경로에서 답변을 먼저 쓰고, 본문의 조문·사건번호는 그 뒤 법제처에서 실존을 확인한다(없으면 문단 제거, 있으면 '법제처 확인' 링크, 조회 실패는 그대로). 절대 규칙 1을 바꾼다. | DEC-071 |
+| 2026-11-27 | 답변 먼저·인용 확인은 나중 / 질문 남용 막기 / 새 사건 만들기 창 | 법률 무관 요청·같은 글 반복으로 유료 모델을 쓰게 하지 않는다 — 규칙 판별·모델 판별·경고 한도·같은 질문 되보내기. 절대 규칙 9로 둔다. | DEC-072 |
+| 2026-11-27 | 국내·해외 법령 통합 검색 + 법령 쉬운 설명 (VS Code) | 국내·해외 법령을 공식 공개 API로 한 번에 찾고 국내/해외로 거르며, 법령 화면은 쉬운 설명(요약·쟁점·실제 판례)을 먼저 보이고 원문은 접는다. 실제 판례가 모자랄 때만 표시를 붙인 가상 사례를 만든다. | DEC-074 |
+| 2026-11-27 | 판례 검색·리서치 기능 추가 (개선안 A~E) | 판례 검색·리서치를 업무용으로 넓힌다 — 법제처에서 다시 거르기·전체 건수, 판례 상세 보강, 보관함 정리(이 기기에만), 사건 진행 노트로 보내기, 조문 두 날짜 비교·개정 이력. 모델·관련도 판정 없음. | DEC-075 |
+| 2026-11-27 | 헤더 '사건' 메뉴 — 진행·정리 고르기, 사건 목록 자동 정리 | 사건 목록은 한 줄 목록과 Haiku 자동 정리(제목·법 분야·한 줄 요약), 홈에 올린 사진은 용도(사건 서류/일반 사진)에 따라 사건 진행 또는 일반 답변으로 보낸다. | DEC-073 |
+| 2026-11-27 | 법령 검색: Haiku 해석·쉬운 설명·결과 저장 재사용 | 검색 '물어보기'는 Haiku가 검색어를 해석해 국내·국외 법령을 다시 찾고 요약·구조도·성립 조건·사례를 보인다. 법령 화면은 쉬운 구조 설명과 대안을 먼저 보이고 원문은 접는다. 검색으로 생성된 결과(개인 데이터 아님)는 저장해 같은 검색에 재사용한다 — 사이트 이용으로 동의, 약관·방침에 안내. | DEC-076 |
+| 2026-12-03 | 리뉴얼(베타) 화면 설계·구현 | 리뉴얼(베타) 화면은 대화창 없이 민사·형사와 원고·피고를 고르는 흐름이고 새 AI 경로 없이 Haiku 고정 경로만 쓴다. 로그인 없이도 체험할 수 있다 — 저장하지 않고, 이름은 '인물 A' 꼴로 바꾸고, 하루 질문 횟수와 남용 검사를 받는다. | DEC-077 |
 
 ## 결정 로그 (PRD 16.2)
 
@@ -960,6 +1061,19 @@
 | DEC-062 | 긴 질문 자동 DeepSearch · 7개 탭 사건 정리 · 가상 문서 (2026-11-25 사용자 요청·결정) |
 | DEC-063 | 답변 속도 측정·보고서 (2026-11-25 사용자 요청) |
 | DEC-064 | 빠른 답 먼저 (2026-11-26 사용자 요청·승인) |
+| DEC-065 | 분석 잠금·이어받기 (2026-11-26 사용자 요청) |
+| DEC-066 | 전문 에이전트 갈래와 갈래별 서식 (2026-11-26 사용자 요청·승인) |
+| DEC-067 | UI·UX 전면 개정 1단계 — 주 메뉴와 공통 틀 (2026-11-26 사용자 승인, 개정 계획 PR 1) |
+| DEC-068 | 상황 정리 먼저 — 홈 질문창·자료 바로 분석·양쪽 입장과 예상 반론·구조도 보기 원칙 (2026-11-26 사용자 요청) |
+| DEC-069 | 답변이 언제나 나오게 · 기본 Sonnet · 일반 법률 질문 (2026-11-27 사용자 결정) |
+| DEC-070 | 판례 아카이브 질문창 · 법령 이름 검색 (2026-11-27 사용자 요청·승인) |
+| DEC-071 | 답변 먼저, 인용 확인은 나중 (2026-11-27 사용자 결정) |
+| DEC-072 | 질문 남용 막기 (2026-11-27 사용자 결정, 절대 규칙 9) |
+| DEC-073 | 사건 목록 자동 정리 — 언제나 Haiku (2026-11-27 사용자 요청·결정) |
+| DEC-074 | 국내·해외 법령 통합 검색 · 법령 쉬운 설명 (2026-11-27 사용자 요청) |
+| DEC-075 | 판례 검색·리서치 개선 A~E (2026-11-27 사용자 승인) |
+| DEC-076 | 검색 '물어보기' AI 답 · 법령 화면 구조화 · 목록 순서 · 결과 저장 (2026-11-27 사용자 요청·확정) |
+| DEC-077 | 리뉴얼(베타) 화면 · 비로그인 체험 (2026-12-03 사용자 요청·결정) |
 
 ## 끝까지 확인하지 못한 것
 
@@ -1092,6 +1206,42 @@
 
 - 계획 작성 중. 안내 챗봇의 '고정 문안·Claude 호출 없음' 원칙(DEC-030)과 에이전트 채팅을 어떻게 나눌지 결정이 필요하다.
 
+**헤더 '사건' 메뉴 — 진행·정리 고르기, 사건 목록 자동 정리**
+
+- 실제 사진으로 용도(사건 서류/일반 사진)를 얼마나 맞게 가르는지 확인하지 않았다.
+
+**서류 판독에서 '성+○○' 꼴 이름 가리기**
+
+- 진짜 고씨인 '고 ○○○ 님'은 故와 구별할 수 없어 성씨가 남는다(사용자 확인 단계에서 고칠 수 있다).
+- 띄어 쓴 성씨 글자 뒤 지명·금액('강○○로', '금○○,○○○원')이 ○○○로 바뀔 수 있다 — 숫자는 그대로, 가린 이름 개수만 늘어난다.
+- ○ 세 개로 가린 상호('○○○ 주식회사')는 당사자 상호 칸에서 빠질 수 있다.
+- 같은 규칙을 scanInput(모든 입력 경로)에 넣을지는 정하지 않았다.
+
+**답변 먼저·인용 확인은 나중 / 질문 남용 막기 / 새 사건 만들기 창**
+
+- 질문 해석 지시문을 바꿨지만 라벨 정확도 비교(DEC-045, 유료)는 돌리지 않았다.
+- 모델 판별로 거절된 질문도 함께 도는 빠른 답 미리보기 1회는 과금된다(정산은 한다).
+- 같은 협박 문자를 증거로 여러 번 붙인 글은 반복으로 막힐 수 있다(경고는 세지 않음).
+- 운영 사이트에서 실제 질문으로 거절 화면을 확인하지 않았다.
+- 새 사건 만들기 창은 로그인 화면이라 배포 사이트에서 직접 열어 보지 않았다(임시 화면으로 같은 부품을 확인).
+
+**판례 검색·리서치 기능 추가 (개선안 A~E)**
+
+- A~E를 배포된 사이트에서 확인하지 않았다.
+- VS Code 세션의 국내·해외 법령 통합 검색(PR 73)과 같은 검색 화면을 고쳐, PR 73 병합 때 맞춰 봐야 한다(PR 73은 main과 이미 합쳤다고 보고).
+
+**법령 검색: Haiku 해석·쉬운 설명·결과 저장 재사용**
+
+- generated_results 표가 운영 DB에 없다고 보고됨 — 그 전까지 사이트는 동작하지만 저장·재사용이 되지 않는다(다른 세션은 배포 사이트가 개발 DB를 쓴다고 보고해 확인 필요).
+- 실제 Haiku 답을 만들어 보지 않아 운영 사이트의 첫 검색이 처음 생성이 된다(건당 약 $0.001~0.003).
+
+**리뉴얼(베타) 화면 설계·구현**
+
+- 실테스트를 계정 기록으로 남기는 1회는 사용자 답(로그인한 브라우저·주소) 대기.
+- 자유 입력 사연이 /matters/read로 가는 길에 무료 규칙 판별(절대 규칙 9)을 걸지는 오픈 이슈 제안 상태.
+- 사건 정리판·문서 단계 표시는 이 기기에만 기억한다(계정 저장 아님).
+- PR 80 병합 전 — 임금 서식의 본인 입금 계좌 빈칸 줄은 범위 밖으로 남았다.
+
 **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)**
 
 - Opus 실호출 비교는 질문 1건이고 두 모델이 받은 근거가 달라 경향만 보인다.
@@ -1117,12 +1267,82 @@
 - 판독 개선(글자 수 한도, '동일 기한' 같은 지시 표현, 통지 대리인 자리)과 쟁점 정리 실호출(상한 $0.5)이 남았다.
 - OQ-011·OQ-012(법무 검토), 판독 상한 $0.005 등 임시값 확인, 앱 반영 여부가 남았다.
 
+**국내·해외 법령 통합 검색 + 법령 쉬운 설명 (VS Code)**
+
+- 해외 출처를 넓히려면 사용자가 CourtListener 토큰·api.data.gov 키·EUR-Lex 웹서비스 등록·캐나다 대량 XML 색인 승인을 준비해야 한다.
+- 사용자가 말한 해외 DB 목록 사진은 그 세션에서 보이지 않아 공식 출처 기준으로 진행했다.
+- 쉬운 설명의 실제 모델 출력과 e2e(law-text.spec)는 실행하지 않았다.
+- 미리 만든 설명에 저장된 조문 번호와 내용이 서로 맞는지 법제처 원문과 대조하지 않았다(번호가 그 법에 있는지만 실행 때 검사).
+- 하루 20회 한도의 범위(네트워크별인지 사이트 전체인지) 사용자 확인 대기.
+- PR 73은 PR 75와 함께 병합됐다(32b9ea5).
+
 ## 커밋 색인
 
-<details><summary>main 커밋 244개 (병합 제외)</summary>
+<details><summary>main 커밋 305개 (병합 제외)</summary>
 
 | 커밋 | 시각 | 제목 |
 |---|---|---|
+| [`92e603b`](https://github.com/rev3095/hamzzi_courthouse/commit/92e603b) | 2026-12-03 01:54 | feat: F-016 리뉴얼 화면 비로그인 체험 (DEC-077) — 로그인 없이 읽기·쟁점 정리 |
+| [`d5d4184`](https://github.com/rev3095/hamzzi_courthouse/commit/d5d4184) | 2026-12-03 01:38 | feat: F-016 리뉴얼(베타) 화면 — 민형사·원고/피고 고르기, 시간축, 쟁점·대응, 문서 편집기 |
+| [`822cb20`](https://github.com/rev3095/hamzzi_courthouse/commit/822cb20) | 2026-11-30 19:01 | feat: 헤더 BETA 표시 빼기 · 화면 방식 고르기(기존 / 리뉴얼 베타) 뼈대 |
+| [`388f75d`](https://github.com/rev3095/hamzzi_courthouse/commit/388f75d) | 2026-11-30 18:49 | docs: CLAUDE.md에 화면 틀 규칙(DEC-067)·사건 자동 생성 Haiku 고정·새 폴더 반영 |
+| [`f80af0d`](https://github.com/rev3095/hamzzi_courthouse/commit/f80af0d) | 2026-11-27 16:48 | feat: F-016 새 사건 만들기 창(단계별)·사건 목록 모양 다듬기 |
+| [`425d781`](https://github.com/rev3095/hamzzi_courthouse/commit/425d781) | 2026-11-27 07:16 | docs: devlog에 검색 '물어보기' AI 답·법령 화면 구조화·결과 저장(DEC-076, PR 73·75 병합) 반영 (세션 24개, 기록 551건) |
+| [`b3c0b9b`](https://github.com/rev3095/hamzzi_courthouse/commit/b3c0b9b) | 2026-11-27 07:11 | fix: F-003 DEC-076 재검토 반영 — 이름 하나만 친 검색어도 저장 안 함, 해석 실패도 10분 기억 |
+| [`1ab9bcd`](https://github.com/rev3095/hamzzi_courthouse/commit/1ab9bcd) | 2026-11-27 07:10 | fix: F-003 F-004 DEC-076 legal-reviewer 반영 — 구조도 AI 고지 상수, 대안 근거 조문 필수, 검색 오탐 경고 제외·10분 기억, 시도 표시, 맨 이름 검색어 저장 안 함 |
+| [`186ceb0`](https://github.com/rev3095/hamzzi_courthouse/commit/186ceb0) | 2026-11-27 07:02 | feat: F-003 F-004 검색 '물어보기' AI 답 · 법령 화면 구조화 · 목록 순서 · 결과 저장 (DEC-076) |
+| [`28c85d5`](https://github.com/rev3095/hamzzi_courthouse/commit/28c85d5) | 2026-11-27 06:25 | docs: devlog에 사건 메뉴(PR 61·64·65·66, DEC-073)·판례 리서치 A~E(DEC-075)·CLAUDE.md 바로잡기(PR 72)·배포 확인 반영 (세션 23개, 기록 548건) |
+| [`e363a6b`](https://github.com/rev3095/hamzzi_courthouse/commit/e363a6b) | 2026-11-27 06:17 | docs: devlog에 DEC-074 쉬운 설명 미리 만들기(국내 법령 8개)·같은 법령 하루 20회 한도 반영 (기록 543건) |
+| [`9043a6a`](https://github.com/rev3095/hamzzi_courthouse/commit/9043a6a) | 2026-11-27 06:14 | feat: F-004 법령 쉬운 설명 미리 만들기(국내 법령 8개) + 같은 법령 하루 20회 한도 (DEC-074) |
+| [`ccc5c6e`](https://github.com/rev3095/hamzzi_courthouse/commit/ccc5c6e) | 2026-11-27 06:05 | docs: DEC-072 → DEC-075 번호 바꾸기 (main의 DEC-072~074와 겹침) |
+| [`cd8e114`](https://github.com/rev3095/hamzzi_courthouse/commit/cd8e114) | 2026-11-27 05:59 | feat: F-004 DEC-072 ⓔ 조문 두 날짜 비교·조문 개정 이력 |
+| [`6b23033`](https://github.com/rev3095/hamzzi_courthouse/commit/6b23033) | 2026-11-27 05:58 | docs: devlog에 답변 먼저(DEC-071)·질문 남용 막기(DEC-072)·국내외 법령 통합 검색(DEC-074, PR 73 병합 전) 반영 (세션 21개, 기록 540건) |
+| [`0cdcfb5`](https://github.com/rev3095/hamzzi_courthouse/commit/0cdcfb5) | 2026-11-27 05:56 | feat: F-004 국내·해외 법령 통합 검색 + 법령 쉬운 설명 (DEC-074) |
+| [`c629429`](https://github.com/rev3095/hamzzi_courthouse/commit/c629429) | 2026-11-27 05:51 | docs: CLAUDE.md 코드와 어긋난 곳 바로잡기 — 긴 질문은 longDeepOf(tier), 기본 단계 Pro, xhigh 금지 (DEC-062·069) |
+| [`8831ce7`](https://github.com/rev3095/hamzzi_courthouse/commit/8831ce7) | 2026-11-27 05:49 | feat: F-003 F-016 DEC-072 ⓓ 보관함 → 사건 진행 노트로 보내기 |
+| [`6380610`](https://github.com/rev3095/hamzzi_courthouse/commit/6380610) | 2026-11-27 05:43 | feat: F-003 DEC-072 ⓒ 보관함 정리 — 폴더·메모·내보내기 (이 기기에만) |
+| [`e771df8`](https://github.com/rev3095/hamzzi_courthouse/commit/e771df8) | 2026-11-27 05:38 | feat: F-003 F-004 DEC-072 ⓑ 판례 상세 보강 — 보관함·인용 형식·참조판례·같은 조문 판례 |
+| [`dfac901`](https://github.com/rev3095/hamzzi_courthouse/commit/dfac901) | 2026-11-27 05:28 | feat: F-003 DEC-072 ⓐ 판례 리서치 법제처 거르기·전체 건수·더 보기·사건 종류 |
+| [`8040d91`](https://github.com/rev3095/hamzzi_courthouse/commit/8040d91) | 2026-11-27 05:27 | feat: F-001 DEC-072 질문 남용 막기 — 법률 무관 요청·같은 글 반복 판별 (절대 규칙 9) |
+| [`b8fbcea`](https://github.com/rev3095/hamzzi_courthouse/commit/b8fbcea) | 2026-11-27 05:19 | fix: DEC-070 ③ 판독 사용자 횟수는 실제로 읽을 때만 세기 · 주석 자리 (legal-reviewer 재검토 참고) |
+| [`097be38`](https://github.com/rev3095/hamzzi_courthouse/commit/097be38) | 2026-11-27 05:16 | fix: DEC-070 ③ legal-reviewer 반영 — 로그인 판독 하루 30회, AI 개요는 서류 요지에만, 일반 사진 질문 길이 맞춤 |
+| [`1b0c8d1`](https://github.com/rev3095/hamzzi_courthouse/commit/1b0c8d1) | 2026-11-27 05:11 | feat: DEC-070 ③ 사진 용도로 갈 곳 정하기 · 사건 정리 화면(DeepSearch) |
+| [`3f80f49`](https://github.com/rev3095/hamzzi_courthouse/commit/3f80f49) | 2026-11-27 05:08 | fix: DEC-070 ② 이름만 바꾸다 두 번 겹치면 409 — 자동 제목이 사용자 이름을 덮지 않게 (legal-reviewer 재검토) |
+| [`fa860c2`](https://github.com/rev3095/hamzzi_courthouse/commit/fa860c2) | 2026-11-27 05:07 | fix: DEC-070 ② 내 세션 legal-reviewer 반영 — 사건 묶음 AI 고지, 비로그인 이름도 가림, 끈 자동 제목 유지, 이름만 바꿀 때 조건부 저장, 문구 |
+| [`aaef3de`](https://github.com/rev3095/hamzzi_courthouse/commit/aaef3de) | 2026-11-27 05:02 | feat: DEC-070 ② 내 세션 사이드바 — 대화·사건 묶음, 이름 바꾸기·삭제, 비로그인은 이 브라우저 |
+| [`5f292c8`](https://github.com/rev3095/hamzzi_courthouse/commit/5f292c8) | 2026-11-27 04:56 | docs: 답변 먼저 결정 번호를 DEC-071로 (DEC-070은 판례 아카이브 질문창이 먼저 씀) |
+| [`4a3e43a`](https://github.com/rev3095/hamzzi_courthouse/commit/4a3e43a) | 2026-11-27 04:55 | fix: F-016 DEC-070 자동 정리 재검토 반영 — 숫자 낱말 단위 대조·서버 실패 지문 확인·횟수는 모델 호출 때만·AI 제목 고지 |
+| [`ceaf408`](https://github.com/rev3095/hamzzi_courthouse/commit/ceaf408) | 2026-11-27 04:54 | fix: F-005 DEC-070 안내 문구·인용 확인 기준을 답변 먼저 흐름에 맞춤 |
+| [`aa4092f`](https://github.com/rev3095/hamzzi_courthouse/commit/aa4092f) | 2026-11-27 04:52 | fix: F-016 DEC-070 자동 정리 legal-reviewer 반영 — 하루 상한·실패 지문·숫자 대조·저장 때 다시 거르기·AI 제목 표시 |
+| [`8d8f7d3`](https://github.com/rev3095/hamzzi_courthouse/commit/8d8f7d3) | 2026-11-27 04:49 | feat: F-003 F-005 DEC-070 판례 아카이브 질문창 (Light 고정) |
+| [`7689062`](https://github.com/rev3095/hamzzi_courthouse/commit/7689062) | 2026-11-27 04:49 | feat: F-016 DEC-070 사건 목록 한 줄 목록 · Haiku 자동 정리(제목·법 분야·한 줄 요약) |
+| [`ce1e5db`](https://github.com/rev3095/hamzzi_courthouse/commit/ce1e5db) | 2026-11-27 04:42 | feat: F-005 DEC-070 답변 먼저, 인용 확인은 나중 (일반·DeepSearch·전문 에이전트) |
+| [`101a037`](https://github.com/rev3095/hamzzi_courthouse/commit/101a037) | 2026-11-27 04:34 | feat: F-016 F-015 주 메뉴 '사건 진행'을 '사건'으로 — 진행·정리 전환 (DEC-067 보충) |
+| [`058cffa`](https://github.com/rev3095/hamzzi_courthouse/commit/058cffa) | 2026-11-27 04:28 | feat: F-003 F-004 법령 이름 일부로 찾는 '법령' 탭 · 법령 출처 점검 |
+| [`bf6dcaa`](https://github.com/rev3095/hamzzi_courthouse/commit/bf6dcaa) | 2026-11-27 04:04 | feat: F-005 F-006 DEC-069 답변이 언제나 나오게 · 기본 Sonnet · 일반 법률 질문 |
+| [`7d2285a`](https://github.com/rev3095/hamzzi_courthouse/commit/7d2285a) | 2026-11-26 20:34 | feat: UI·UX 개정 PR 6 — 기능별 마무리: 사건 진행 로그인 안내·대화 기록 토글·내 기록·광장 (DEC-067) |
+| [`2af0f4d`](https://github.com/rev3095/hamzzi_courthouse/commit/2af0f4d) | 2026-11-26 20:33 | fix: PR 5 리서치 목록 누르기 — matchMedia가 없는 환경(jsdom)에서도 동작 |
+| [`f5b80a4`](https://github.com/rev3095/hamzzi_courthouse/commit/f5b80a4) | 2026-11-26 20:30 | feat: UI·UX 개정 PR 5 — 판례·법령 두 보기 톤 통일·휴대폰 목록·상세 돌아가기 (DEC-067) |
+| [`b16d73a`](https://github.com/rev3095/hamzzi_courthouse/commit/b16d73a) | 2026-11-26 20:26 | fix: PR 4 홈 질문창 되돌리기 effect의 lint 오류 (react-hooks/set-state-in-effect) |
+| [`7f0071c`](https://github.com/rev3095/hamzzi_courthouse/commit/7f0071c) | 2026-11-26 20:23 | feat: UI·UX 개정 PR 4 — 결과 화면 중복 정리·다시 적어 보기·예시 사연 표기 (DEC-067) |
+| [`5f3427d`](https://github.com/rev3095/hamzzi_courthouse/commit/5f3427d) | 2026-11-26 20:18 | feat: UI·UX 개정 PR 3 — 긴 질문 안내·답변 모드 잠금, 로딩 화면 정리, 이어 묻기, 동의 화면 하나로 (DEC-067) |
+| [`4cb6b65`](https://github.com/rev3095/hamzzi_courthouse/commit/4cb6b65) | 2026-11-26 20:01 | fix: 서식 PDF 내보내기에서 한글 글자가 빠지던 문제 (DEC-025) |
+| [`5444d7a`](https://github.com/rev3095/hamzzi_courthouse/commit/5444d7a) | 2026-11-26 19:38 | feat: UI·UX 개정 PR 2 — 제목·버튼·탭 통일, 사건 진행·전문 에이전트 브랜드 토큰 (DEC-067) |
+| [`81f5530`](https://github.com/rev3095/hamzzi_courthouse/commit/81f5530) | 2026-11-26 19:36 | fix: 문서 작성 목록(DEC-067)의 고소·형사 묶음에 합의서·고소취소장 추가 |
+| [`39bddbd`](https://github.com/rev3095/hamzzi_courthouse/commit/39bddbd) | 2026-11-26 19:33 | feat: F-018 고소당한 쪽 형사 갈래에 합의서·고소취소장 서식 (DEC-066) |
+| [`121e31f`](https://github.com/rev3095/hamzzi_courthouse/commit/121e31f) | 2026-11-26 19:24 | feat: UI·UX 개정 PR 1 — 주 메뉴 5개·휴대폰 아래 탭바·문서 작성 목록 (DEC-067) |
+| [`2916f9e`](https://github.com/rev3095/hamzzi_courthouse/commit/2916f9e) | 2026-11-26 19:22 | docs: devlog에 PR 48 병합 반영 (기록 530건) |
+| [`1dfa604`](https://github.com/rev3095/hamzzi_courthouse/commit/1dfa604) | 2026-11-26 19:13 | docs: devlog에 띄어 쓴 '박 ㅇㅇ씨' 가리기·PR 48 반영 (기록 529건) |
+| [`08d8567`](https://github.com/rev3095/hamzzi_courthouse/commit/08d8567) | 2026-11-26 16:31 | feat: F-018 전문 에이전트 갈래별 서식 6종·가상 예시·게임 사례 (DEC-066) |
+| [`6e12a6c`](https://github.com/rev3095/hamzzi_courthouse/commit/6e12a6c) | 2026-11-26 16:26 | wip: 갈래 서식 6종·예시 |
+| [`046591d`](https://github.com/rev3095/hamzzi_courthouse/commit/046591d) | 2026-11-26 16:17 | feat: F-001 F-015 상황 정리 먼저 — 자료 올리면 바로 분석, 양쪽 입장·예상 반론·문서, 구조도 확대·이동 (DEC-065) |
+| [`909f650`](https://github.com/rev3095/hamzzi_courthouse/commit/909f650) | 2026-11-26 16:16 | fix: F-015 AC2 띄어 쓴 '박 ㅇㅇ씨' 꼴과 NFKC로 바뀐 'ㅇ' 가리기 (절대 규칙 4) |
+| [`22273e9`](https://github.com/rev3095/hamzzi_courthouse/commit/22273e9) | 2026-11-26 16:15 | docs: CLAUDE.md·README 최신화 — DEC-062 긴 질문 자동 DeepSearch·DEC-064 빠른 답 먼저·진행 표시 규칙, Phase 2 폐기 번호(DEC-055), README 고지를 무료 법률 상담으로 |
+| [`23c6c9e`](https://github.com/rev3095/hamzzi_courthouse/commit/23c6c9e) | 2026-11-26 16:14 | feat: F-005 DEC-065 분석 잠금·이어받기 — 새로고침해도 같은 질문을 두 번 분석하지 않음 |
+| [`4560da1`](https://github.com/rev3095/hamzzi_courthouse/commit/4560da1) | 2026-11-26 16:10 | docs: Figma 03에 현재 버전 디자인 시안 — 배포본(2608316) 실제 화면 28프레임, 새 화면 번호 S-20~S-25 (DEC-051~061) |
+| [`14a5650`](https://github.com/rev3095/hamzzi_courthouse/commit/14a5650) | 2026-11-26 16:09 | feat: F-018 진행 과정에 입장(하는 쪽·받은 쪽)×형사·민사 갈래 (고소미·중고천국, DEC-057) |
+| [`dcaefb7`](https://github.com/rev3095/hamzzi_courthouse/commit/dcaefb7) | 2026-11-26 16:03 | docs: devlog에 서류 판독 성+○○ 가리기 legal-reviewer 3회 검토·남은 한계 반영 (기록 528건) |
+| [`2608316`](https://github.com/rev3095/hamzzi_courthouse/commit/2608316) | 2026-11-26 16:00 | docs: devlog에 서류 판독 성+○○ 가리기(PR 40) 반영 (세션 19개, 기록 526건) |
 | [`05eefb5`](https://github.com/rev3095/hamzzi_courthouse/commit/05eefb5) | 2026-11-26 15:40 | feat: F-018 전문 에이전트 '진행 과정'을 일반 답변과 같은 마일스톤 타임라인으로 (F-014, DEC-057) |
 | [`b73f895`](https://github.com/rev3095/hamzzi_courthouse/commit/b73f895) | 2026-11-26 14:16 | feat: F-018 전문 에이전트에 포인트 색·사진 첨부·'진행 과정' 탭 (DEC-057, F-014·F-017 재사용) |
 | [`004ee2d`](https://github.com/rev3095/hamzzi_courthouse/commit/004ee2d) | 2026-11-26 06:24 | style: F-018 전문 에이전트 화면을 연한 색·넉넉한 여백·접는 구성으로 (DEC-057) |
@@ -1372,7 +1592,7 @@
 
 ## 문서 아카이브
 
-저장소의 md 문서 68개. 디자인 버전의 "문서" 탭에서 읽기 좋게 볼 수 있다.
+저장소의 md 문서 69개. 디자인 버전의 "문서" 탭에서 읽기 좋게 볼 수 있다.
 
 ### 보고서 (15)
 
@@ -1399,30 +1619,30 @@
 - [PRD — 햄찌법원 (Hamzzi Court): 열린 법률 아카이브 & AI 법률 길잡이](03_PRD_햄찌법원.md) — `docs/03_PRD_햄찌법원.md` · 수정 2026-10-19
 - [04. 추가로 작성할 것 · 생각하고 결정해야 할 것](04_추가_결정사항.md) — `docs/04_추가_결정사항.md` · 수정 2026-10-19
 - [05. 햄찌법원 브랜드 가이드 v0.1](05_브랜드_가이드.md) — `docs/05_브랜드_가이드.md` · 수정 2026-10-19
-- [07. Figma 연동 — 디자인 기준 파일과 코드 반영 절차](07_Figma_연동.md) — `docs/07_Figma_연동.md` · 수정 2026-11-24
+- [07. Figma 연동 — 디자인 기준 파일과 코드 반영 절차](07_Figma_연동.md) — `docs/07_Figma_연동.md` · 수정 2026-11-27
 - [08. Google Play 배포 (Android 앱)](08_Google_Play_배포.md) — `docs/08_Google_Play_배포.md` · 수정 2026-11-20
-- [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-11-26
+- [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-12-03
 - [햄찌법원 기술 설계 (ARCHITECTURE)](ARCHITECTURE.md) — `docs/ARCHITECTURE.md` · 수정 2026-11-25
-- [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-11-25
-- [햄찌법원 PRD](PRD.md) — `docs/PRD.md` · 수정 2026-11-26
+- [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-11-27
+- [햄찌법원 PRD](PRD.md) — `docs/PRD.md` · 수정 2026-12-03
 - [PRD 초안 검토·수정·검증 결과](PRD_review.md) — `docs/PRD_review.md` · 수정 2026-10-19
 
 ### 조사 (6)
 
-- [리서치 1. 판결문·법령 데이터 공식 소스와 이용 조건](research/01_데이터_소스.md) — `docs/research/01_데이터_소스.md` · 수정 2026-10-19
+- [리서치 1. 판결문·법령 데이터 공식 소스와 이용 조건](research/01_데이터_소스.md) — `docs/research/01_데이터_소스.md` · 수정 2026-11-27
 - [리서치 2. 국내 경쟁·유사 서비스 비교](research/02_경쟁사_비교.md) — `docs/research/02_경쟁사_비교.md` · 수정 2026-10-19
 - [리서치 3. 규제 쟁점 — 변호사법 · 개인정보보호법 · AI 기본법](research/03_규제_쟁점.md) — `docs/research/03_규제_쟁점.md` · 수정 2026-10-19
 - [04. 화면설계 도구 조사 — Figma·Claude·AI 디자인 툴 비교와 작업 절차](research/04_화면설계_도구_조사.md) — `docs/research/04_화면설계_도구_조사.md` · 수정 2026-10-21
-- [단계별 공식 서식 출처 조사 (DEC-025)](research/05_공식_서식_출처.md) — `docs/research/05_공식_서식_출처.md` · 수정 2026-11-18
+- [단계별 공식 서식 출처 조사 (DEC-025)](research/05_공식_서식_출처.md) — `docs/research/05_공식_서식_출처.md` · 수정 2026-11-26
 - [06. 홈 카테고리 분류 조사 (DEC-028)](research/06_카테고리_분류_조사.md) — `docs/research/06_카테고리_분류_조사.md` · 수정 2026-11-18
 
 ### Claude Code 답변 기록 (1)
 
 - [devlog — Claude Code 섹션 (답변 전문, 최신순)](devlog/claude-code.md) — `docs/devlog/claude-code.md` · 수정 2026-11-20
 
-### 모듈 설명 (27)
+### 모듈 설명 (28)
 
-- [햄찌법원 (Hamzzi Court)](../README.md) — `README.md` · 수정 2026-10-21
+- [햄찌법원 (Hamzzi Court)](../README.md) — `README.md` · 수정 2026-11-26
 - [햄찌법원 수집기 (collector)](../collector/README.md) — `collector/README.md` · 수정 2026-10-19
 - [evals — AI 평가셋 (PRD 8.4)](../evals/README.md) — `evals/README.md` · 수정 2026-10-22
 - [복잡한 사연 예시 — 쪽별 답변·문서 작성 절차 (DEC-059, 2026-11-25)](../evals/examples-complex/README.md) — `evals/examples-complex/README.md` · 수정 2026-11-25
@@ -1432,7 +1652,7 @@
 - [lib/business — 법인·사업자 공개 정보 조회 (F-015 AC4, DEC-052)](../lib/business/README.md) — `lib/business/README.md` · 수정 2026-11-24
 - [lib/calc — 계산 모듈 (F-014)](../lib/calc/README.md) — `lib/calc/README.md` · 수정 2026-10-19
 - [lib/casefile — 서류 분석 (F-015, DEC-052)](../lib/casefile/README.md) — `lib/casefile/README.md` · 수정 2026-11-26
-- [lib/citations — 인용 검증기 (F-005)](../lib/citations/README.md) — `lib/citations/README.md` · 수정 2026-11-25
+- [lib/citations — 인용 검증기 (F-005)](../lib/citations/README.md) — `lib/citations/README.md` · 수정 2026-11-27
 - [lib/community — 커뮤니티와 씨앗 (DEC-047)](../lib/community/README.md) — `lib/community/README.md` · 수정 2026-11-26
 - [lib/demo — 무료 모드 (DEC-015)](../lib/demo/README.md) — `lib/demo/README.md` · 수정 2026-11-20
 - [lib/documents — 단계별 공식 서식 설문·편집·내보내기 (DEC-022·023·025·055)](../lib/documents/README.md) — `lib/documents/README.md` · 수정 2026-11-26
@@ -1440,11 +1660,12 @@
 - [lib/guide — 햄찌 안내 챗봇 고정 문안 (DEC-030)](../lib/guide/README.md) — `lib/guide/README.md` · 수정 2026-11-26
 - [lib/mascot — 햄찌 판사 상태별 그림 (브랜드 가이드 2.3)](../lib/mascot/README.md) — `lib/mascot/README.md` · 수정 2026-11-26
 - [lib/materials — 자료 첨부 (F-017, DEC-058)](../lib/materials/README.md) — `lib/materials/README.md` · 수정 2026-11-26
-- [lib/matters — 사건 진행 (F-016, DEC-053)](../lib/matters/README.md) — `lib/matters/README.md` · 수정 2026-11-26
+- [lib/matters — 사건 진행 (F-016, DEC-053)](../lib/matters/README.md) — `lib/matters/README.md` · 수정 2026-11-27
 - [lib/pii — PII 필터 (F-007)](../lib/pii/README.md) — `lib/pii/README.md` · 수정 2026-11-26
 - [lib/procedure — 절차 안내 (F-014 데모 축소판, DEC-021)](../lib/procedure/README.md) — `lib/procedure/README.md` · 수정 2026-11-26
 - [lib/reader — 오프라인 판독기 (DEC-048)](../lib/reader/README.md) — `lib/reader/README.md` · 수정 2026-11-25
-- [lib/search — 하이브리드 검색 (F-003, F-004, F-006)](../lib/search/README.md) — `lib/search/README.md` · 수정 2026-11-26
+- [lib/renewal — 리뉴얼 화면(베타)의 순수 규칙](../lib/renewal/README.md) — `lib/renewal/README.md` · 수정 2026-12-03
+- [lib/search — 하이브리드 검색 (F-003, F-004, F-006)](../lib/search/README.md) — `lib/search/README.md` · 수정 2026-11-27
 - [lib/supabase — DB·인증 클라이언트](../lib/supabase/README.md) — `lib/supabase/README.md` · 수정 2026-10-21
 - [햄찌법원 앱 (Capacitor) 변경 기록](../mobile/CHANGELOG.md) — `mobile/CHANGELOG.md` · 수정 2026-11-20
 - [CapApp-SPM](../mobile/ios/App/CapApp-SPM/README.md) — `mobile/ios/App/CapApp-SPM/README.md` · 수정 2026-11-20
@@ -1458,5 +1679,5 @@
 - [DB 마이그레이션 추가](../.claude/skills/add-migration/SKILL.md) — `.claude/skills/add-migration/SKILL.md` · 수정 2026-10-19
 - [Figma → 코드 반영](../.claude/skills/figma-sync/SKILL.md) — `.claude/skills/figma-sync/SKILL.md` · 수정 2026-10-22
 - [AGENTS.md](../AGENTS.md) — `AGENTS.md` · 수정 2026-10-19
-- [CLAUDE.md](../CLAUDE.md) — `CLAUDE.md` · 수정 2026-11-26
+- [CLAUDE.md](../CLAUDE.md) — `CLAUDE.md` · 수정 2026-12-03
 

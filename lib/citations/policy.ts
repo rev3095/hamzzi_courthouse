@@ -9,7 +9,7 @@ import type { AssistantTalk } from "@/lib/assistants/talk";
 import type { MaterialsMap } from "@/lib/materials/map";
 import type { ProcedureHint } from "@/lib/procedure/labels";
 import { MODEL_SOURCE, citableKeys, type DemoDraft, type DraftPoint } from "@/lib/ai/policy";
-import type { EvidenceSet } from "@/lib/search/evidence";
+import { EvidenceSet } from "@/lib/search/evidence";
 import type { CitationCheck } from "@/lib/search/types";
 import { articlesIn, caseNumbersIn } from "./patterns";
 
@@ -95,6 +95,29 @@ export function claimsInText(
   return { claims, unresolved };
 }
 
+/** 확인된 인용의 법제처 원문 주소: 이번 요청에서 법제처로 가져온 근거 목록에 있을 때만 (이름을 짐작해 주소를 만들지 않는다) */
+export function urlForClaim(c: Claim, evidence: EvidenceSet): string | undefined {
+  const norm = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
+  if (c.kind === "case") {
+    const hit = evidence
+      .list()
+      .find((i) => i.kind === "case" && norm(i.ref.caseNo) === norm(c.citation));
+    return hit && hit.kind === "case" ? hit.ref.sourceUrl : undefined;
+  }
+  const m = c.citation.match(/^(.+?)\s+(제\s*\d+\s*조(?:\s*의\s*\d+)?)/);
+  if (!m) return undefined;
+  const [, lawName, articleNo] = m;
+  const hit = evidence
+    .list()
+    .find(
+      (i) =>
+        i.kind === "statute" &&
+        norm(i.ref.lawName) === norm(lawName) &&
+        norm(i.ref.articleNo) === norm(articleNo),
+    );
+  return hit && hit.kind === "statute" ? hit.ref.sourceUrl : undefined;
+}
+
 /** 재조회할 조문·사건번호를 종류별로 중복 없이 모은다 */
 export function uniqueClaims(claims: Claim[]): { statutes: string[]; cases: string[] } {
   const statutes = new Set<string>();
@@ -106,7 +129,14 @@ export function uniqueClaims(claims: Claim[]): { statutes: string[]; cases: stri
 // ── 결과 조립 ────────────────────────────────────────────────
 
 /** verified·quote_mismatch = 법제처 근거 문단, model = 법제처 근거 없이 모델이 쓴 문단 (DEC-055, 재조회 안 함) */
-export type CheckedPoint = DraftPoint & { check: "verified" | "quote_mismatch" | "model" };
+export type CheckedPoint = DraftPoint & {
+  check: "verified" | "quote_mismatch" | "model";
+  /**
+   * 답변 먼저(DEC-071): 모델이 쓴 문단 본문의 조문·사건번호 가운데 법제처에서 실존이 확인된 것.
+   * 원문 구절 대조는 하지 않은 "있음 확인"이다. url은 법제처 원문 주소(알 때만)
+   */
+  confirmed?: { label: string; url?: string }[];
+};
 
 /** API.md 4.1 DemoAnalysisResult */
 export type DemoAnalysisResult = Omit<DemoDraft, "answer"> & {
@@ -133,6 +163,10 @@ export type DemoAnalysisResult = Omit<DemoDraft, "answer"> & {
   document?: VirtualDocument;
   /** 단계별 분석 시간 (DEC-063): 전체 ms와 단계마다의 ms. 글은 담지 않는다 */
   timing?: AnalysisTiming;
+  /** 법·제도가 궁금한 일반 질문 (2026-11-27). 화면은 타임라인·절차 대신 답변과 근거·참고 자료만 보인다 */
+  kind?: "general";
+  /** 일반 질문의 법제처 밖 참고 자료 링크 (인용이 아니다) */
+  references?: { title: string; url: string; note: string }[];
 };
 
 export type PointRemoval = "not_in_evidence" | "not_confirmed";
@@ -156,8 +190,9 @@ export type VerifyStats = {
 };
 
 /**
- * 재조회 결과로 최종 결과를 만든다. 문단의 출처와 본문 인용이 모두 실존 확인(exists === true)돼야 남긴다.
- * 판정 불가(null)도 실존 미확인으로 보고 뺀다.
+ * 재조회 결과로 최종 결과를 만든다. 문단의 출처와 본문 인용이 모두 실존 확인(exists === true)되면 근거 문단(verified)으로 남긴다.
+ * 법제처가 없다고 확인한(exists === false) 인용이 하나라도 있으면 뺀다. 조회 실패·판정 불가(null)는 빼지 않고
+ * 출처 표시 없는 모델 인용 문단(check "model")으로 남긴다 (DEC-069 — 답변이 언제나 나오게).
  */
 export function assembleResult(input: {
   draft: DemoDraft;
@@ -165,6 +200,8 @@ export function assembleResult(input: {
   checks: Map<string, CitationCheck>;
   /** P3 screenPoints에서 이미 빠진 문단 수 (실패율 집계용) */
   screened?: number;
+  /** 본문 조문의 법령을 짐작할 근거 (답변 모델이 본 근거, DEC-071). 없으면 evidence */
+  claimEvidence?: EvidenceSet;
 }): { result: DemoAnalysisResult; citations: CitationRow[]; stats: VerifyStats } {
   const { draft, evidence, checks } = input;
   const kept: CheckedPoint[] = [];
@@ -180,7 +217,27 @@ export function assembleResult(input: {
 
   for (const p of draft.answer.points) {
     if (p.source === MODEL_SOURCE) {
-      kept.push({ ...p, quote: "", check: "model" });
+      // 답변 먼저(DEC-071): 본문 인용을 법제처에서 확인한다. 없다고 확인된 인용이 있으면 문단을 빼고,
+      // 있다고 확인된 것은 원문 링크와 함께 붙이며, 조회 실패·판정 불가는 그대로 둔다
+      // 모델은 근거 목록을 보지 않고 썼으므로 본문에 법령 이름이 적힌 인용만 확인한다 (verify.ts와 같은 기준)
+      const inText = claimsInText(p.text, new EvidenceSet()).claims;
+      if (inText.some((c) => checks.get(c.citation)?.exists === false)) {
+        removedBy.not_confirmed += 1;
+        continue;
+      }
+      const confirmed = inText
+        .filter((c) => checks.get(c.citation)?.exists === true)
+        .map((c) => {
+          const url = urlForClaim(c, evidence);
+          return { label: c.citation, ...(url && { url }) };
+        });
+      for (const c of confirmed) confirmedCitations.add(c.label);
+      kept.push({
+        ...p,
+        quote: "",
+        check: "model",
+        ...(confirmed.length > 0 && { confirmed }),
+      });
       continue;
     }
     const sourceClaim = claimForKey(p.source, evidence);
@@ -194,18 +251,26 @@ export function assembleResult(input: {
       quote,
     });
 
-    if (!sourceClaim || !allowed.has(p.source)) {
-      removedBy.not_in_evidence += 1;
+    // 2026-11-27 사용자 결정: 답변이 나오는 것이 먼저다. 근거 키로 잇지 못했거나 법제처 조회가 실패·판정 불가인 문단은
+    // 빼지 않고 모델 인용 문단(DEC-055, 재조회·원문 대조 없음)으로 남긴다. 법제처가 "없다"고 확인한 인용이 든 문단만 뺀다
+    const asModel = () => kept.push({ ...p, source: MODEL_SOURCE, quote: "", check: "model" });
+    const inText = claimsInText(p.text, input.claimEvidence ?? evidence);
+    const claimed = [...(sourceClaim ? [sourceClaim] : []), ...inText.claims];
+    // 법제처가 "없다"고 확인한 인용이 하나라도 있으면 어느 경우든 뺀다
+    if (claimed.some((c) => checks.get(c.citation)?.exists === false)) {
+      removedBy.not_confirmed += 1;
       rows.push(row("removed", null));
       continue;
     }
-    const inText = claimsInText(p.text, evidence);
+    if (!sourceClaim || !allowed.has(p.source)) {
+      asModel();
+      continue;
+    }
     const confirmed =
       inText.unresolved.length === 0 &&
-      [sourceClaim, ...inText.claims].every((c) => checks.get(c.citation)?.exists === true);
+      claimed.every((c) => checks.get(c.citation)?.exists === true);
     if (!confirmed) {
-      removedBy.not_confirmed += 1;
-      rows.push(row("removed", null));
+      asModel();
       continue;
     }
     for (const c of [sourceClaim, ...inText.claims]) confirmedCitations.add(c.citation);

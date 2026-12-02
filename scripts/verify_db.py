@@ -22,6 +22,7 @@ EXPECTED_TABLES = {
     "result_citations", "result_feedback", "feature_gates", "gate_changes", "consents",
     "audit_logs", "deletion_requests", "anon_usage", "rate_limit_hits",
     "community_posts", "community_comments", "seed_ledger", "matters",
+    "generated_results",
 }
 GATE_KEYS = {
     "lawyer_verification", "brief_posting", "proposals", "billing",
@@ -562,6 +563,70 @@ def inquiry_materials(conn) -> None:
     conn.execute("delete from auth.users where id = %s", (owner,))
 
 
+def analysis_lock(conn) -> None:
+    print("[11] 분석 잠금 (DEC-065)")
+    owner = make_user(conn)
+    iid = scalar(conn, "insert into public.inquiries (user_id, masked_text) values (%s, '[검증] 마스킹본') returning id", (owner,))
+    check(scalar(conn, "select analysis_started_at is null from public.inquiries where id = %s", (iid,)) is True,
+          "새 질문은 잠금이 비어 있다")
+    # 서버(store.claimAnalysis)와 같은 조건부 update: 비었거나 320초보다 오래된 잠금만 잡는다
+    claim = ("update public.inquiries set analysis_started_at = now() where id = %s and status in ('draft', 'failed') "
+             "and (analysis_started_at is null or analysis_started_at < now() - interval '320 seconds') returning id")
+    check(conn.execute(claim, (iid,)).fetchone() is not None, "첫 요청은 잠금을 잡는다")
+    check(conn.execute(claim, (iid,)).fetchone() is None, "분석 중에 온 두 번째 요청은 잡지 못한다")
+    conn.execute("update public.inquiries set analysis_started_at = now() - interval '400 seconds' where id = %s", (iid,))
+    check(conn.execute(claim, (iid,)).fetchone() is not None, "오래된 잠금은 다시 잡을 수 있다")
+    conn.execute("update public.inquiries set status = 'analyzed' where id = %s", (iid,))
+    conn.execute("update public.inquiries set analysis_started_at = null where id = %s", (iid,))
+    check(conn.execute(claim, (iid,)).fetchone() is None, "분석을 마친 질문은 잡지 못한다")
+    conn.execute("delete from auth.users where id = %s", (owner,))
+
+
+
+def session_title(conn) -> None:
+    print("[12] 내 세션 이름 (DEC-073)")
+    owner = make_user(conn)
+    iid = scalar(conn, "insert into public.inquiries (user_id, masked_text, saved) values (%s, '[검증] 마스킹본', true) returning id", (owner,))
+    check(scalar(conn, "select session_title is null from public.inquiries where id = %s", (iid,)) is True,
+          "새 질문은 세션 이름이 비어 있다")
+    conn.execute("update public.inquiries set session_title = '보증금 상담' where id = %s", (iid,))
+    check(scalar(conn, "select session_title from public.inquiries where id = %s", (iid,)) == "보증금 상담",
+          "세션 이름을 바꿀 수 있다")
+    try:
+        with conn.transaction():
+            conn.execute("update public.inquiries set session_title = repeat('가', 61) where id = %s", (iid,))
+        check(False, "61자 이름은 막힌다")
+    except psycopg.errors.CheckViolation:
+        check(True, "61자 이름은 막힌다")
+    conn.execute("delete from auth.users where id = %s", (owner,))
+
+
+def generated_results(conn) -> None:
+    print("[13] 검색 AI 결과 저장 (DEC-076)")
+    for role in ("anon", "authenticated"):
+        for priv in ("select", "insert", "update", "delete"):
+            check(not scalar(conn, "select has_table_privilege(%s, 'public.generated_results', %s)", (role, priv)),
+                  f"{role}는 generated_results {priv} 권한 없음")
+        check(not scalar(conn, "select has_function_privilege(%s, 'public.bump_generated_result(text, text)', 'execute')", (role,)),
+              f"{role}는 bump_generated_result 실행 불가")
+    cols = {r[0] for r in conn.execute(
+        "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'generated_results'"
+    )}
+    check(not ({"user_id", "anon_session_id", "ip_hash"} & cols), "요청자를 가리키는 컬럼이 없다")
+    conn.execute(
+        "insert into public.generated_results (kind, key, payload, prompt_version) values ('search', '[검증] 의료기기', '{\"summary\": []}', 'v1')"
+    )
+    conn.execute("select public.bump_generated_result('search', '[검증] 의료기기')")
+    check(scalar(conn, "select hits from public.generated_results where kind = 'search' and key = '[검증] 의료기기'") == 1,
+          "다시 쓴 횟수를 올린다")
+    raises(conn, "같은 종류·키는 한 행만",
+           "insert into public.generated_results (kind, key, payload, prompt_version) values ('search', '[검증] 의료기기', '{}', 'v1')")
+    raises(conn, "모르는 종류는 막힌다",
+           "insert into public.generated_results (kind, key, payload, prompt_version) values ('other', '[검증] x', '{}', 'v1')")
+    raises(conn, "너무 큰 결과는 막힌다",
+           "insert into public.generated_results (kind, key, payload, prompt_version) values ('law_easy', '[검증] 큰 법', (select jsonb_agg(md5(i::text)) from generate_series(1, 6000) i), 'v1')")
+
+
 def main() -> int:
     url = os.environ.get("SUPABASE_DB_URL")
     if not url:
@@ -572,7 +637,7 @@ def main() -> int:
             print(f"Postgres {scalar(conn, 'show server_version')} — 검사 후 ROLLBACK")
             try:
                 with conn.transaction(force_rollback=True):
-                    for step in (schema, grants, gates, anon_quota, rls, citations, finish, ops, matters, inquiry_materials):
+                    for step in (schema, grants, gates, anon_quota, rls, citations, finish, ops, matters, inquiry_materials, analysis_lock, session_title, generated_results):
                         try:
                             with conn.transaction():
                                 step(conn)

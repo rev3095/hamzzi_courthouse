@@ -13,8 +13,11 @@ const store = vi.hoisted(() => ({
   getUserQuestionsUsed: vi.fn(),
   assertAnonIpAvailable: vi.fn(),
   claimInquiryForUser: vi.fn(),
+  claimAnalysis: vi.fn(),
 }));
 vi.mock("@/lib/inquiries/store", () => store);
+// 남용 막기(DEC-072)는 tests/unit/abuse-api.test.ts에서 따로 본다
+vi.mock("@/lib/inquiries/abuse-guard", () => ({ assertQuestionAllowed: vi.fn(), rejectOffTopic: vi.fn() }));
 const runner = vi.hoisted(() => ({ analyzeInquiry: vi.fn() }));
 vi.mock("@/lib/inquiries/analyze", () => runner);
 // 로그인 사용자 하루 상한(DEC-039)은 tests/unit/login-history.test.ts에서 따로 본다
@@ -76,10 +79,21 @@ beforeEach(() => {
   store.getAnonQuestionsUsed.mockResolvedValue(0);
   store.getUserQuestionsUsed.mockResolvedValue(0);
   store.assertAnonIpAvailable.mockResolvedValue(undefined);
+  store.claimAnalysis.mockResolvedValue(true);
   runner.analyzeInquiry.mockResolvedValue({ resultId: "r-1", result: RESULT });
 });
 
 describe("POST /inquiries/{id}/analyze", () => {
+  test("DEC-065 같은 질문을 이미 분석 중이면 새로 시작하지 않고 409 in_progress", async () => {
+    store.claimAnalysis.mockResolvedValue(false);
+    const res = await call();
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error.code).toBe("INVALID_STATE");
+    expect(body.error.details).toEqual({ reason: "in_progress" });
+    expect(runner.analyzeInquiry).not.toHaveBeenCalled();
+  });
+
   test("F-005 검증된 결과를 AI 고지와 함께 돌려준다 (JSON)", async () => {
     const res = await call();
     const body = await res.json();

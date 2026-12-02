@@ -16,7 +16,9 @@ import {
   isQuotaBlocked,
   isUserDailyLimit,
   notifyQuotaChanged,
+  recallDeep,
   recallQuestion,
+  stashDraft,
   type ClientError,
 } from "@/lib/client/api";
 import { ASSISTANTS, isAssistantId } from "@/lib/assistants/agents";
@@ -38,7 +40,7 @@ import { AiNotice, QuestionQuote, SourceCredit } from "./parts";
 
 type View =
   | { kind: "loading" }
-  | { kind: "analyzing"; steps: StepEvent[]; preview?: QuickPreview }
+  | { kind: "analyzing"; steps: StepEvent[]; preview?: QuickPreview; deep?: boolean }
   | { kind: "done"; result: DemoAnalysisResult; resultId: string }
   | { kind: "error"; error: ClientError };
 
@@ -50,6 +52,15 @@ export function ResultRoute() {
   const { id } = useParams<{ id: string }>();
   return <ResultView key={id} id={id} />;
 }
+
+/** 분석 잠금(DEC-065)으로 이어 받을 때 보이는 단계 문구 — 고정 문구, 입력 원문 없음 */
+const RESUME_STEP: StepEvent = {
+  stage: "answer",
+  message: "이 질문은 이미 분석 중이에요. 새로 시작하지 않고 끝나는 대로 보여 드릴게요",
+};
+/** 결과를 다시 읽는 간격과, 다시 분석을 청하기 전까지 읽는 횟수 (약 20초마다 잠금 상태를 다시 본다) */
+const RESUME_POLL_MS = 4_000;
+const RESUME_POLLS = 5;
 
 export function ResultView({ id }: { id: string }) {
   const [view, setView] = useState<View>({ kind: "loading" });
@@ -78,36 +89,69 @@ export function ResultView({ id }: { id: string }) {
   const started = useRef(false);
 
   const analyze = useCallback(async () => {
-    setView({ kind: "analyzing", steps: [] });
-    const r = await analyzeStream(
-      id,
-      (e) => {
-        if (!alive.current) return;
-        setView((v) => (v.kind === "analyzing" ? { ...v, steps: [...v.steps, e] } : v));
-      },
-      // 렌더 값 대신 저장소에서 바로 읽는다 — 화면 상태가 바뀌어도 분석을 다시 시작하지 않게
-      categoryOf(recallQuestion(id).category),
-      {
-        // 빠른 답 먼저 (DEC-064): 완성된 답이 오면 결과 화면으로 바뀌며 사라진다
-        onPreview: (p) => {
+    // 긴 질문·DeepSearch면 로딩 화면이 시간이 더 걸린다고 따로 알린다 (DEC-067)
+    const deep = recallDeep(id);
+    setView({ kind: "analyzing", steps: [], deep });
+    // 분석 잠금(DEC-065)으로 기다리다 다시 청할 때 처음으로 돌아온다
+    for (;;) {
+      const r = await analyzeStream(
+        id,
+        (e) => {
           if (!alive.current) return;
-          setView((v) => (v.kind === "analyzing" ? { ...v, preview: p } : v));
+          setView((v) => (v.kind === "analyzing" ? { ...v, steps: [...v.steps, e] } : v));
         },
-      },
-    );
-    if (!alive.current) return;
-    if (r.ok) {
-      notifyQuotaChanged();
-      setView({ kind: "done", result: r.data.result, resultId: r.data.resultId });
+        // 렌더 값 대신 저장소에서 바로 읽는다 — 화면 상태가 바뀌어도 분석을 다시 시작하지 않게
+        categoryOf(recallQuestion(id).category),
+        {
+          // 빠른 답 먼저 (DEC-064): 완성된 답이 오면 결과 화면으로 바뀌며 사라진다
+          onPreview: (p) => {
+            if (!alive.current) return;
+            setView((v) => (v.kind === "analyzing" ? { ...v, preview: p } : v));
+          },
+        },
+      );
+      if (!alive.current) return;
+      if (r.ok) {
+        notifyQuotaChanged();
+        setView({ kind: "done", result: r.data.result, resultId: r.data.resultId });
+        return;
+      }
+      // 다른 창에서 먼저 끝났으면 저장된 결과를 읽는다
+      if (r.error.code === "INVALID_STATE") {
+        // 분석 잠금 (DEC-065): 다른 창·새로고침 전의 요청이 아직 분석 중이면 새로 시작하지 않고, 결과가 저장될 때까지 기다렸다가 읽는다
+        if (r.error.details?.reason === "in_progress") {
+          setView({ kind: "analyzing", steps: [RESUME_STEP], deep });
+          for (let i = 0; i < RESUME_POLLS; i++) {
+            await new Promise((ok) => setTimeout(ok, RESUME_POLL_MS));
+            if (!alive.current) return;
+            const saved = await getResult(id);
+            if (saved.ok) {
+              notifyQuotaChanged();
+              return setView({
+                kind: "done",
+                result: saved.data.result,
+                resultId: saved.data.resultId,
+              });
+            }
+            if (saved.error.code !== "NOT_FOUND")
+              return setView({ kind: "error", error: saved.error });
+          }
+          // 아직 결과가 없으면 분석을 다시 청해 본다 — 먼저 간 분석이 실패해 잠금이 풀렸으면 이때 다시 분석하고,
+          // 아직 진행 중이면 다시 409를 받아 이 기다림을 이어 간다
+          continue;
+        } else {
+          const saved = await getResult(id);
+          if (saved.ok)
+            return setView({
+              kind: "done",
+              result: saved.data.result,
+              resultId: saved.data.resultId,
+            });
+        }
+      }
+      setView({ kind: "error", error: r.error });
       return;
     }
-    // 다른 창에서 먼저 끝났으면 저장된 결과를 읽는다
-    if (r.error.code === "INVALID_STATE") {
-      const saved = await getResult(id);
-      if (saved.ok)
-        return setView({ kind: "done", result: saved.data.result, resultId: saved.data.resultId });
-    }
-    setView({ kind: "error", error: r.error });
   }, [id]);
 
   useEffect(() => {
@@ -152,9 +196,14 @@ export function ResultView({ id }: { id: string }) {
           </Link>
         </p>
       )}
-      {view.kind === "loading" && <Analyzing question={question.text} steps={[]} />}
+      {view.kind === "loading" && <LoadingSaved question={question.text} />}
       {view.kind === "analyzing" && (
-        <Analyzing question={question.text} steps={view.steps} preview={view.preview} />
+        <Analyzing
+          question={question.text}
+          steps={view.steps}
+          preview={view.preview}
+          deep={view.deep}
+        />
       )}
       {view.kind === "done" &&
         (view.result.outcome === "no_result_in_scope" ? (
@@ -198,10 +247,13 @@ export function Analyzing({
   question,
   steps: all,
   preview,
+  deep = false,
 }: {
   question: string | null;
   steps: StepEvent[];
   preview?: QuickPreview;
+  /** 긴 질문·DeepSearch (일반 질문보다 오래 걸린다) */
+  deep?: boolean;
 }) {
   const steps = uniqueSteps(all);
   return (
@@ -210,14 +262,20 @@ export function Analyzing({
       aria-busy="true"
       className="rounded-panel border-line border bg-white px-[18px] py-[22px] lg:px-8 lg:py-8"
     >
-      <QuestionQuote text={question} />
-      {preview && <QuickPreviewCard preview={preview} />}
+      <QuestionQuote text={question} clamp />
+      {/* 진행 단계를 위에 두고 먼저 보는 요약은 그 아래에 끼운다 — 요약이 도착해도 단계 목록이 밀려 내려가지 않게 (DEC-067) */}
       <div className="mt-6 flex flex-col items-center text-center">
         <HamzziJudge size={104} interactive={false} mood="thinking" knocking />
         <p className="font-display text-ink mt-4 text-xl font-bold">
-          햄찌 판사가 판례 서고를 뒤지는 중이에요…
+          {deep
+            ? "쟁점을 나눠 자세히 찾아보는 중이에요…"
+            : "햄찌 판사가 판례 서고를 뒤지는 중이에요…"}
         </p>
-        <p className="text-muted mt-1 text-sm">잠시만 기다려 주세요</p>
+        <p className="text-muted mt-1 text-sm">
+          {deep
+            ? "자세히 분석은 일반 질문보다 시간이 더 걸려요. 이 화면을 열어 두면 끝나는 대로 바뀌어요."
+            : "잠시만 기다려 주세요"}
+        </p>
       </div>
       <ol className="mx-auto mt-6 flex max-w-[480px] flex-col gap-2">
         {steps.length === 0 && <StepRow n={1} message="분석을 시작하고 있어요" state="진행 중" />}
@@ -230,6 +288,21 @@ export function Analyzing({
           />
         ))}
       </ol>
+      {preview && <QuickPreviewCard preview={preview} />}
+    </section>
+  );
+}
+
+/** 저장된 결과를 불러오는 동안 (다시 연 결과는 분석을 새로 시작하지 않는다) */
+function LoadingSaved({ question }: { question: string | null }) {
+  return (
+    <section
+      aria-live="polite"
+      aria-busy="true"
+      className="rounded-panel border-line border bg-white px-[18px] py-[22px] lg:px-8 lg:py-8"
+    >
+      <QuestionQuote text={question} clamp />
+      <p className="text-muted mt-6 text-center text-[15px]">결과를 불러오는 중이에요…</p>
     </section>
   );
 }
@@ -288,6 +361,7 @@ export function NoResult({
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         <Link
           href="/"
+          onClick={() => question && stashDraft(question)}
           className="rounded-button bg-ink flex min-h-11 items-center px-5 text-[15px] font-semibold text-white"
         >
           다시 적어 보기
@@ -317,6 +391,14 @@ const PROBLEM_TEXT: Partial<Record<string, { title: string; body: string }>> = {
   RATE_LIMITED: {
     title: "이 네트워크에서 질문을 많이 했어요",
     body: "같은 네트워크에서는 24시간 안에 분석할 수 있는 횟수가 정해져 있어요. 잠시 뒤에 다시 와 주세요.",
+  },
+  OFF_TOPIC: {
+    title: "법률 문제만 상담할 수 있어요",
+    body: "겪고 있는 일이나 궁금한 법·제도를 적어 주세요. 법률과 상관없는 요청은 답하지 않아요.",
+  },
+  REPETITIVE_INPUT: {
+    title: "같은 내용이 여러 번 반복돼 있어요",
+    body: "반복을 지우고 한 번만 적어 다시 질문해 주세요.",
   },
   LOGIN_REQUIRED: {
     title: DEMO_LIMIT_TITLE,
@@ -352,7 +434,17 @@ export function Problem({
 }) {
   // INTERNAL_ERROR 등은 고정 문구만 (예외 내용 표시 금지)
   // 로그인 사용자의 하루 한도(DEC-035)는 네트워크 상한과 다른 안내
-  const text = (isUserDailyLimit(error) ? limitCopy(true) : PROBLEM_TEXT[error.code]) ?? {
+  const abuse = error.code === "RATE_LIMITED" && error.details?.reason === "abuse";
+  const text = (
+    isUserDailyLimit(error)
+      ? limitCopy(true)
+      : abuse
+        ? {
+            title: "잠시 질문을 받지 않아요",
+            body: "법률과 상관없는 요청이 여러 번 있었어요. 잠시 뒤에 다시 와 주세요.",
+          }
+        : PROBLEM_TEXT[error.code]
+  ) ?? {
     title: "일시적인 오류가 발생했어요",
     body: "잠시 후 다시 시도해 주세요.",
   };
@@ -447,7 +539,6 @@ function DoneView({
         setText(q);
         focusBox();
       }}
-      onDeepAsk={focusBox}
       inquiryId={parentId}
       category={category}
       parties={<PartiesCard inquiryId={parentId} />}
@@ -477,7 +568,7 @@ function FollowUp({
   return (
     <section aria-labelledby="follow-title" className="mt-8">
       <h2 id="follow-title" className="font-display text-ink text-[19px] font-bold">
-        심층 질문하기
+        이어 묻기
       </h2>
       <p className="text-muted mt-1 text-[13px]">
         타임라인의 &lsquo;이 단계 질문하기&rsquo;를 누르면 질문 문장이 여기에 들어가요.
@@ -493,7 +584,7 @@ function FollowUp({
           }}
           busy={busy}
           size="md"
-          label="심층 질문하기"
+          label="이어 묻기"
           placeholder="이 사건에 대해 더 물어보세요"
           inputRef={inputRef}
           askTools
@@ -509,8 +600,8 @@ function FollowUp({
       ) : (
         <p className="text-muted mt-2 text-[13px]">
           {quota?.anonymous && quota.remaining !== null
-            ? `오늘 남은 질문 ${quota.remaining}/${quota.limit} · 심층 질문도 1번으로 세요`
-            : "심층 질문도 질문 1번으로 세요"}
+            ? `오늘 남은 질문 ${quota.remaining}/${quota.limit} · 이어 묻기도 1번으로 세요`
+            : "이어 묻기도 질문 1번으로 세요"}
         </p>
       )}
       {modals}

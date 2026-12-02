@@ -1,5 +1,6 @@
 "use client";
 // 서류 분석 창 (F-015, DEC-052): 동의 → 서류 읽기(Haiku 1회) → 읽은 내용 확인·수정 → 분석 보내기.
+// auto(DEC-068, 홈 질문창)면 읽은 내용으로 곧바로 분석을 보낸다 — 확인 화면은 보내는 동안과 실패했을 때만 보인다.
 // - 동의 전에는 사진을 서버로 보내지 않는다. 사진 전송 동의와 민감정보 처리 동의를 따로 받는다.
 // - 읽은 내용은 서버가 개인정보를 가린 것만 온다. 개인의 이름은 보이지 않고, 법인·사업자·기관 이름만 보인다.
 // - 사용자가 확인·수정한 사건 개요는 일반 질문과 같은 길(가리기 → 저장 → 검색 → 답변 → 인용 검증)로 간다.
@@ -25,6 +26,7 @@ import {
 import { MAX_INPUT_CHARS } from "@/lib/inquiries/policy";
 import type { PiiFinding } from "@/lib/pii";
 import { PrimaryButton, SecondaryButton } from "../Modal";
+import { PhotoConsent, piiSummary } from "../ask/PhotoConsent";
 
 type Step =
   | { kind: "consent" }
@@ -38,24 +40,18 @@ type Step =
       dropped: number;
     };
 
-const PII_LABEL: Record<string, string> = {
-  name: "이름",
-  phone: "전화번호",
-  rrn: "주민등록번호",
-  account: "계좌번호",
-  email: "이메일",
-  address: "주소",
-};
-
 export function CaseFileFlow({
   images,
   question,
   busy,
   error,
+  auto = false,
   onAnalyze,
   onLimit,
   onClose,
 }: {
+  /** 읽은 내용으로 곧바로 분석을 보낸다 (DEC-068) */
+  auto?: boolean;
   images: PreparedImage[];
   /** 질문창에 적어 둔 글 */
   question: string;
@@ -70,6 +66,8 @@ export function CaseFileFlow({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<Step>({ kind: "consent" });
+  // 읽자마자 분석을 보냈는지 (auto)
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     panel.current?.focus();
@@ -93,6 +91,19 @@ export function CaseFileFlow({
       const reason = r.data.ai.used ? "model_failed" : r.data.ai.reason;
       return setStep({ kind: "stopped", message: READ_UNAVAILABLE[reason] });
     }
+    if (auto && r.data.reading.summary.trim()) {
+      const text = composeCaseText({
+        docTypes: r.data.reading.docTypes,
+        summary: r.data.reading.summary,
+        claims: r.data.reading.claims,
+        mySide: "unknown",
+        question: question.slice(0, CASEFILE_LIMITS.questionChars),
+      });
+      if (text.length <= MAX_INPUT_CHARS) {
+        setSent(true);
+        onAnalyze(text, r.data.reading.parties);
+      }
+    }
     setStep({
       kind: "review",
       reading: r.data.reading,
@@ -104,12 +115,14 @@ export function CaseFileFlow({
 
   const title =
     step.kind === "consent"
-      ? "서류 사진을 읽기 전에 확인해 주세요"
+      ? "자료를 읽기 전에 확인해 주세요"
       : step.kind === "reading"
         ? "서류를 읽고 있어요"
         : step.kind === "stopped"
           ? "서류를 읽지 못했어요"
-          : "읽은 내용이 맞는지 확인해 주세요";
+          : sent && busy
+            ? "읽은 내용으로 바로 분석하고 있어요"
+            : "읽은 내용이 맞는지 확인해 주세요";
 
   return (
     <div className="bg-ink/50 fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-center sm:p-4">
@@ -143,7 +156,12 @@ export function CaseFileFlow({
         </div>
         <div className="overflow-y-auto px-5 py-4">
           {step.kind === "consent" && (
-            <Consent count={images.length} onAccept={() => void read()} onClose={onClose} />
+            <Consent
+              count={images.length}
+              auto={auto}
+              onAccept={() => void read()}
+              onClose={onClose}
+            />
           )}
           {step.kind === "reading" && (
             <div className="flex flex-col items-center gap-4 py-10" role="status">
@@ -184,64 +202,30 @@ export function CaseFileFlow({
 
 function Consent({
   count,
+  auto,
   onAccept,
   onClose,
 }: {
   count: number;
+  auto: boolean;
   onAccept: () => void;
   onClose: () => void;
 }) {
-  const [send, setSend] = useState(false);
-  const [sensitive, setSensitive] = useState(false);
   return (
-    <>
-      <ul className="text-ink list-disc space-y-2 pl-5 text-[15px] leading-relaxed">
-        <li>
-          서류 {count}개를 AI 모델 제공자(Anthropic)에게 보내 읽어요. 사진과 PDF는 나와 상대방의
-          이름·주소 같은 개인정보가 가려지지 않은 채 그대로 가요.
-        </li>
-        <li>
-          한글·워드·파워포인트·엑셀·텍스트 문서는 글만 꺼내 이름·연락처·주소 같은 개인정보를 가린 뒤
-          보내요. 다만 모든 이름을 빠짐없이 가리지는 못할 수 있어요.
-        </li>
-        <li>
-          사진·파일은 읽는 데만 쓰고 햄찌법원 서버에 저장하지 않아요. 읽은 내용은 개인정보를 가린
-          사건 개요만 남겨요.
-        </li>
-        <li>
-          개인의 이름은 결과에 보이지 않고, 개인을 찾아보는 검색도 하지 않아요. 법인·사업자만 공개된
-          정보를 찾아볼 수 있어요.
-        </li>
-        <li>주민등록번호나 계좌번호가 보이는 부분은 가리고 찍으면 더 안전해요.</li>
-      </ul>
-      <label className="text-ink mt-4 flex min-h-11 items-center gap-2.5 text-[15px]">
-        <input
-          type="checkbox"
-          checked={send}
-          onChange={(e) => setSend(e.target.checked)}
-          className="size-5 shrink-0 accent-[var(--ink)]"
-        />
-        서류 사진·PDF·문서를 AI에게 보내 읽는 데 동의합니다 (필수)
-      </label>
-      <label className="text-ink flex min-h-11 items-center gap-2.5 text-[15px]">
-        <input
-          type="checkbox"
-          checked={sensitive}
-          onChange={(e) => setSensitive(e.target.checked)}
-          className="size-5 shrink-0 accent-[var(--ink)]"
-        />
-        서류에 든 건강·범죄경력 같은 민감정보 처리에 동의합니다 (필수)
-      </label>
-      <a href="/privacy" target="_blank" className="text-link text-[13px] underline">
-        자세히 보기 · 개인정보처리방침
-      </a>
-      <div className="mt-5 flex flex-col gap-2">
-        <PrimaryButton disabled={!send || !sensitive} onClick={onAccept}>
-          동의하고 서류 읽기
-        </PrimaryButton>
-        <SecondaryButton onClick={onClose}>취소</SecondaryButton>
-      </div>
-    </>
+    <PhotoConsent
+      notes={[
+        `서류 ${count}개를 AI 모델 제공자(Anthropic)에게 보내 읽어요. 사진과 PDF는 나와 상대방의 이름·주소 같은 개인정보가 가려지지 않은 채 그대로 가요.`,
+        "한글·워드·파워포인트·엑셀·텍스트 문서는 글만 꺼내 이름·연락처·주소 같은 개인정보를 가린 뒤 보내요. 다만 모든 이름을 빠짐없이 가리지는 못할 수 있어요.",
+        "사진·파일은 읽는 데만 쓰고 햄찌법원 서버에 저장하지 않아요. 읽은 내용은 개인정보를 가린 사건 개요만 남겨요.",
+        "개인의 이름은 결과에 보이지 않고, 개인을 찾아보는 검색도 하지 않아요. 법인·사업자만 공개된 정보를 찾아볼 수 있어요.",
+        "주민등록번호나 계좌번호가 보이는 부분은 가리고 찍으면 더 안전해요.",
+      ]}
+      sendLabel="서류 사진·PDF·문서를 AI에게 보내 읽는 데 동의합니다 (필수)"
+      sensitiveLabel="서류에 든 건강·범죄경력 같은 민감정보 처리에 동의합니다 (필수)"
+      acceptLabel={auto ? "동의하고 바로 분석하기" : "동의하고 서류 읽기"}
+      onAccept={onAccept}
+      onClose={onClose}
+    />
   );
 }
 
@@ -304,10 +288,7 @@ function Review({
         </ul>
       )}
       {findings.length > 0 && (
-        <p className="text-muted mt-2 text-[13px]">
-          가린 개인정보:{" "}
-          {findings.map((f) => `${PII_LABEL[f.type] ?? f.type} ${f.count}`).join(" · ")}
-        </p>
+        <p className="text-muted mt-2 text-[13px]">가린 개인정보: {piiSummary(findings)}</p>
       )}
 
       {dropped > 0 && (

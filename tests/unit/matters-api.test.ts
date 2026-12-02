@@ -23,6 +23,12 @@ const store = vi.hoisted(() => ({
   deleteMatter: vi.fn(),
 }));
 vi.mock("@/lib/matters/store", () => store);
+// 읽기·쟁점 정리는 비로그인 체험도 받는다(matters-trial-api.test.ts). 여기서는 세션을 만들 수 없는 요청으로 둔다
+vi.mock("@/lib/inquiries/store", () => ({
+  resolveOwner: vi.fn(async () => null),
+  getAnonQuestionsUsed: vi.fn(),
+  assertAnonIpAvailable: vi.fn(),
+}));
 const rate = vi.hoisted(() => ({
   assertRateLimit: vi.fn(),
   assertUserRate: vi.fn(),

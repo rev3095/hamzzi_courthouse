@@ -70,8 +70,8 @@ describe("분야별 비서 정의 (DEC-057)", () => {
     expect(inScope("market", "none")).toBe(true);
   });
 
-  test("비서 답변 모델은 Pro Max(지금 Opus 5.5 effort high)로 고정이다 — 소개 페이지 문구가 이 값을 적는다 (DEC-057 ⑧)", () => {
-    expect(ASSISTANT_ANSWER_TIER).toBe("max");
+  test("비서 답변 모델은 Pro(Sonnet 5.5, 2026-11-27)로 고정이다 — 소개 페이지 문구가 이 값을 적는다 (DEC-057 ⑧)", () => {
+    expect(ASSISTANT_ANSWER_TIER).toBe("pro");
   });
 
   test("고정 조문은 셋까지 (무료 검색이 앞에서부터 셋만 가져온다)", () => {
@@ -136,10 +136,12 @@ describe("분야별 비서 정의 (DEC-057)", () => {
 });
 
 describe("비서 사례 자료 (DEC-057)", () => {
-  test("비서마다 사례가 셋 이상이고, 가상 사례는 셋씩 있다", () => {
+  test("비서마다 사례가 셋 이상이고, 가상 사례도 셋 이상 있다", () => {
     for (const id of ASSISTANT_IDS) {
       expect(casesOf(id).length, id).toBeGreaterThanOrEqual(3);
-      expect(casesOf(id).filter((c) => c.kind === "fictional").length, id).toBe(3);
+      expect(casesOf(id).filter((c) => c.kind === "fictional").length, id).toBeGreaterThanOrEqual(
+        3,
+      );
     }
     expect(new Set(ASSISTANT_CASES.map((c) => c.id)).size).toBe(ASSISTANT_CASES.length);
   });

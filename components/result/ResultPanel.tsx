@@ -2,7 +2,7 @@
 // 결과 패널 (S-04, F-003~F-006, F-014 데모 축소판 DEC-021). 답변 요약형 순서:
 // AI 고지 → 질문 → 판사 → 제목 → 답변 먼저(한눈에 보기 + 검증된 답변 문단, 2026-11-24) → 사실 요약(근거 개수·추천 첫 단계 난이도)
 // → 절차 타임라인(또는 유형 안내) → "먼저 ○○를 추천드립니다" → 세부 내용(접힘: 의도 요약·법령·판례·검증 탭·더 찾아본 과정)
-// → 이어 묻기(심층 질문) → 다음 단계 카드(○○ 바로 가기·심층 질문하기) → 의견 → 법제처 출처.
+// → 이어 묻기 → 다음 단계 카드(○○ 바로 가기·소장 작성) → 의견 → 법제처 출처. (DEC-067: 입력란으로 옮기기만 하던 카드는 뺐다)
 // 승소·처벌 가능성, 확률 숫자, 예상 기간·비용 숫자는 넣지 않는다 (절대 규칙 2·3, DEC-002).
 // 문서 작성은 DEC-055로 모두에게 열려 있어 '바로 가기'는 작성 화면(무료 AI 대리 작성)으로 간다.
 import { rememberSearch } from "../search/parts";
@@ -21,7 +21,6 @@ import {
 } from "@/lib/procedure/policy";
 import { AI_PROCEDURE_NOTE } from "@/lib/procedure/labels";
 import { PROCEDURE_NOTICE } from "@/lib/procedure/steps";
-import { ANON_QUESTION_LIMIT } from "@/lib/inquiries/policy";
 import { HamzziBadge } from "../HamzziJudge";
 import { parseDeepMap } from "@/lib/ai/deep-policy";
 import { parseTiming } from "@/lib/ai/timing";
@@ -46,7 +45,6 @@ export function ResultPanel({
   followUp,
   footer,
   onAskStep,
-  onDeepAsk,
   inquiryId,
   category,
   askHref,
@@ -60,8 +58,6 @@ export function ResultPanel({
   footer?: React.ReactNode;
   /** 타임라인 단계의 "이 단계 질문하기" — 이어 묻기 입력란에 문장을 넣는다 */
   onAskStep?: (question: string) => void;
-  /** "심층 질문하기" — 이어 묻기 입력란으로 이동 */
-  onDeepAsk?: () => void;
   /** 이 결과의 질문 번호 — 문서 작성 안내에 ?from=으로 넘겨 초안 도우미(DEC-023)가 쓴다 */
   inquiryId?: string;
   /** 홈에서 고른 카테고리 (DEC-028). 규칙이 타임라인을 정하지 못할 때만 분류를 돕는다 */
@@ -76,6 +72,7 @@ export function ResultPanel({
   const usedCases = result.cases.filter((c) => c.used).length;
   const plan = procedurePlan(result, question, category);
   const board = parseDeepMap(result.deep) !== null;
+  const general = result.kind === "general";
 
   return (
     <article className="rounded-panel border-line border bg-white px-[18px] py-[22px] lg:px-8 lg:py-8">
@@ -109,59 +106,105 @@ export function ResultPanel({
 
       <AnswerFirst result={result} />
 
-      <SummaryStrip result={result} plan={plan} />
+      <SummaryStrip result={result} />
 
       {parties}
 
-      {/* 100자를 넘는 질문(자동 DeepSearch)은 7개 탭 사건 정리, 그 밖은 한 장 요약 그림 (DEC-062). 첨부 자료는 정리의 자료 탭에 있다 */}
-      {board ? (
-        <CaseBoard result={result} inquiryId={inquiryId} />
+      {/* 일반 법률 질문(2026-11-27)은 사건 정리·요약 그림·절차 타임라인 없이 답변과 근거·참고 자료만 보인다 */}
+      {general ? (
+        <References items={result.references ?? []} />
       ) : (
         <>
-          {result.materials && <MaterialsView result={result} />}
-          <QuickSheet result={result} />
+          {/* 100자를 넘는 질문(자동 DeepSearch)은 7개 탭 사건 정리, 그 밖은 한 장 요약 그림 (DEC-062). 첨부 자료는 정리의 자료 탭에 있다 */}
+          {board ? (
+            <CaseBoard result={result} inquiryId={inquiryId} />
+          ) : (
+            <>
+              {result.materials && <MaterialsView result={result} />}
+              <QuickSheet result={result} />
+            </>
+          )}
+
+          {hasTimeline(plan) ? (
+            <>
+              <ProcedureTimeline
+                section={plan.section}
+                title={plan.title}
+                steps={plan.steps}
+                recommendedKey={plan.recommended.key}
+                onAskStep={onAskStep}
+                inquiryId={inquiryId}
+              />
+              {plan.note && (
+                <p className="text-muted mt-4 text-[13px] leading-relaxed">{plan.note}</p>
+              )}
+              <div className="rounded-card border-line bg-cream mt-6 border px-5 py-4">
+                <p className="font-display text-ink text-[17px] leading-snug font-bold">
+                  {recommendText(plan.recommended)}
+                </p>
+                <p className="text-label mt-1 text-[13px] font-semibold">
+                  추천 첫 단계 · {plan.recommended.label} · {difficultyLabel(plan.recommended)}
+                </p>
+                <p className="text-muted mt-1 text-sm leading-relaxed">{plan.reason}</p>
+                <p className="text-muted mt-1 text-[13px]">
+                  {plan.byAi
+                    ? `${result.aiNotice} · ${AI_PROCEDURE_NOTE}`
+                    : `${PROCEDURE_NOTICE} · 규칙에 따라 고른 안내이며 사건 결과를 판단한 것이 아니에요.`}
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <TypeNotice plan={plan} />
+              {(result as { section?: unknown }).section === "none" && <CommunityHint />}
+            </>
+          )}
         </>
       )}
 
-      {hasTimeline(plan) ? (
-        <>
-          <ProcedureTimeline
-            section={plan.section}
-            title={plan.title}
-            steps={plan.steps}
-            recommendedKey={plan.recommended.key}
-            onAskStep={onAskStep}
-            inquiryId={inquiryId}
-          />
-          {plan.note && <p className="text-muted mt-4 text-[13px] leading-relaxed">{plan.note}</p>}
-          <div className="rounded-card border-honey-line bg-honey mt-6 px-5 py-4">
-            <p className="font-display text-ink text-[17px] leading-snug font-bold">
-              {recommendText(plan.recommended)}
-            </p>
-            <p className="text-muted mt-1 text-sm leading-relaxed">{plan.reason}</p>
-            <p className="text-muted mt-1 text-[13px]">
-              {plan.byAi
-                ? `${result.aiNotice} · ${AI_PROCEDURE_NOTE}`
-                : `${PROCEDURE_NOTICE} · 규칙에 따라 고른 안내이며 사건 결과를 판단한 것이 아니에요.`}
-            </p>
-          </div>
-        </>
-      ) : (
-        <>
-          <TypeNotice plan={plan} />
-          {(result as { section?: unknown }).section === "none" && <CommunityHint />}
-        </>
-      )}
-
-      <RelatedSections result={result} />
+      {!general && <RelatedSections result={result} />}
 
       <Details result={result} />
 
       <div id="deep-question">{followUp}</div>
-      <NextSteps plan={plan} onDeepAsk={onDeepAsk} inquiryId={inquiryId} askHref={askHref} />
+      {!general && <NextSteps plan={plan} inquiryId={inquiryId} askHref={askHref} />}
       {footer}
       <SourceCredit note={result.searchScopeNote} />
     </article>
+  );
+}
+
+/**
+ * 일반 질문의 참고 자료 (2026-11-27): 법제처 밖 공개 자료 링크. 웹 검색 도구가 실제로 가져온 주소만이고,
+ * 법령·판례 인용이 아니라 더 읽어 볼 자료다. 없으면 아무것도 보이지 않는다
+ */
+function References({ items }: { items: { title: string; url: string; note: string }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section
+      aria-label="참고 자료"
+      className="rounded-card border-line mt-6 border bg-white px-5 py-4"
+    >
+      <h2 className="text-ink text-[15px] font-bold">더 읽어 볼 자료</h2>
+      <p className="text-muted mt-1 text-[13px]">
+        법제처 밖 공개 자료예요. 답변의 근거(법령·판례)는 아래 세부 내용과 출처에 있어요.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {items.map((r) => (
+          <li key={r.url}>
+            <a
+              href={r.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-link text-sm font-semibold underline"
+            >
+              {r.title}
+            </a>
+            {r.note && <p className="text-muted text-[13px] leading-relaxed">{r.note}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -192,7 +235,7 @@ function AnswerFirst({ result }: { result: DemoAnalysisResult }) {
     .join(" ");
   return (
     <section aria-label="답변" className="mt-5">
-      <div className="rounded-card border-honey-line bg-honey border px-5 py-4">
+      <div className="rounded-card border-line bg-cream border px-5 py-4">
         <p className="text-label text-[13px] font-semibold">한눈에 보기</p>
         <p className="text-ink mt-1 text-[17px] leading-[1.75]">{summary}</p>
         <p className="text-muted mt-2 text-[12px]">
@@ -215,7 +258,7 @@ function timingText(result: DemoAnalysisResult): string | null {
 }
 
 /** 결과 머리 사실 요약: 근거 개수 + 추천 첫 단계의 난이도. 확률·가능성은 쓰지 않는다 */
-function SummaryStrip({ result, plan }: { result: DemoAnalysisResult; plan: ProcedurePlan }) {
+function SummaryStrip({ result }: { result: DemoAnalysisResult }) {
   return (
     <ul aria-label="요약" className="mt-4 flex flex-wrap gap-2">
       <li className="rounded-button bg-soft text-ink px-3 py-1.5 text-sm">
@@ -224,11 +267,6 @@ function SummaryStrip({ result, plan }: { result: DemoAnalysisResult; plan: Proc
       {timingText(result) && (
         <li className="rounded-button bg-soft text-muted px-3 py-1.5 text-sm">
           {timingText(result)}
-        </li>
-      )}
-      {hasTimeline(plan) && (
-        <li className="rounded-button bg-cream text-label px-3 py-1.5 text-sm font-semibold">
-          추천 첫 단계 · {plan.recommended.label} · {difficultyLabel(plan.recommended)}
         </li>
       )}
     </ul>
@@ -247,7 +285,7 @@ function CommunityHint() {
         href="/community"
         className="text-link font-semibold underline-offset-2 hover:underline"
       >
-        커뮤니티로 가기
+        광장으로 가기
       </Link>
     </p>
   );
@@ -339,12 +377,10 @@ function Details({ result }: { result: DemoAnalysisResult }) {
 /** 다음 단계 (Figma D+ "다음 단계" 카드). 문서 작성은 작성 화면, 그 밖에는 그 단계의 공식 창구로 간다 */
 function NextSteps({
   plan,
-  onDeepAsk,
   inquiryId,
   askHref,
 }: {
   plan: ProcedurePlan;
-  onDeepAsk?: () => void;
   inquiryId?: string;
   askHref?: string;
 }) {
@@ -411,30 +447,14 @@ function NextSteps({
           <span>
             <span className="block text-base font-bold">내 상황으로 질문하기</span>
             <span className="text-muted mt-0.5 block text-[13px]">
-              홈에서 이 분야로 질문을 적어요 · 보낸 질문은 하루 {ANON_QUESTION_LIMIT}번에 세요
+              홈에서 이 분야로 질문을 적어요 · 보낸 질문은 오늘 질문 횟수에 세요
             </span>
           </span>
           <span aria-hidden="true" className="text-xl">
             →
           </span>
         </a>
-      ) : (
-        <button
-          type="button"
-          onClick={onDeepAsk}
-          className="rounded-card border-line text-ink flex min-h-[72px] items-center justify-between gap-3 border bg-white px-5 py-4 text-left"
-        >
-          <span>
-            <span className="block text-base font-bold">심층 질문하기</span>
-            <span className="text-muted mt-0.5 block text-[13px]">
-              위 입력란에 이 사건을 더 물어보세요 · 질문 1번으로 세요
-            </span>
-          </span>
-          <span aria-hidden="true" className="text-xl">
-            →
-          </span>
-        </button>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -483,11 +503,34 @@ function AnswerTab({ result }: { result: DemoAnalysisResult }) {
   return (
     <ol className="flex flex-col gap-4">
       {result.answer.points.map((p, i) => {
-        // 법제처 근거 없이 모델이 쓴 문단(DEC-055)은 출처 상자 없이 문단만 보인다 (사용자 결정: 따로 표시하지 않음)
+        // 모델이 쓴 문단(DEC-055·070)은 출처 상자 없이 문단만 보인다. 본문 인용 중 법제처에서 있다고 확인된 것만
+        // "법제처 확인" 줄로 원문 링크를 단다(구절 대조가 아니라 실존 확인)
         if (p.check === "model") {
           return (
             <li key={i} className="rounded-card border-line border p-5">
               <p className="text-ink text-base leading-[1.75]">{p.text}</p>
+              {p.confirmed && p.confirmed.length > 0 && (
+                <p className="text-muted mt-3 text-[13px]">
+                  법제처 확인 ·{" "}
+                  {p.confirmed.map((c, j) => (
+                    <span key={c.label}>
+                      {j > 0 && ", "}
+                      {c.url ? (
+                        <a
+                          href={c.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-link underline"
+                        >
+                          {c.label}
+                        </a>
+                      ) : (
+                        c.label
+                      )}
+                    </span>
+                  ))}
+                </p>
+              )}
             </li>
           );
         }
@@ -599,7 +642,7 @@ export function researchKeywords(result: DemoAnalysisResult): string[] {
 function ResearchLinks({ result }: { result: DemoAnalysisResult }) {
   const keywords = researchKeywords(result);
   return (
-    <div className="border-honey-line bg-honey rounded-card mb-4 border px-5 py-4">
+    <div className="border-line bg-cream rounded-card mb-4 border px-5 py-4">
       <p className="text-ink text-[15px] font-bold">판례 더 찾아보기</p>
       <p className="text-muted mt-0.5 text-[13px] leading-relaxed">
         판례 리서치 화면에서 요지를 나란히 읽고, 해석례·헌재 결정례까지 넓혀 볼 수 있어요. 검색은
@@ -684,16 +727,21 @@ function VerifyTab({ result }: { result: DemoAnalysisResult }) {
   const mismatched = result.answer.points
     .map((p, i) => ({ p, n: i + 1 }))
     .filter(({ p }) => p.check === "quote_mismatch");
+  // 답변 먼저(DEC-071): 모든 문단이 모델 문단이면 원문 구절 대조는 하지 않고 실존만 확인한다
+  const modelOnly = result.answer.points.every((p) => p.check === "model");
   return (
     <div>
       <p className="text-ink text-[15px] font-semibold">
         {result.mode === "replay"
           ? `예시를 만들 때 인용 ${recheck.items.length}건을 법제처에서 다시 조회했어요`
-          : `인용 ${recheck.items.length}건을 법제처에서 다시 조회했어요`}
+          : modelOnly
+            ? `법제처에서 있다고 확인된 인용 ${recheck.items.filter((it) => it.exists).length}건`
+            : `인용 ${recheck.items.length}건을 법제처에서 다시 조회했어요`}
       </p>
       <p className="text-muted mt-1 text-sm leading-relaxed">
-        두 단계로 확인해요. ① 인용 구절이 그때 가져온 원문과 글자 그대로 같은지 ② 조문·사건번호가
-        법제처에 실제로 있는지(재조회).
+        {modelOnly
+          ? "본문의 조문·사건번호가 법제처에 있는지만 확인해요(원문 구절 대조는 하지 않아요). 없다고 확인된 인용이 든 문단은 뺐고, 확인하지 못한 인용은 표시 없이 남아 있어요."
+          : "두 단계로 확인해요. ① 인용 구절이 그때 가져온 원문과 글자 그대로 같은지 ② 조문·사건번호가 법제처에 실제로 있는지(재조회)."}
       </p>
       <ul className="mt-4 flex flex-col gap-2">
         {recheck.items.map((it) => (
@@ -728,7 +776,8 @@ function VerifyTab({ result }: { result: DemoAnalysisResult }) {
       </ul>
       {recheck.removed > 0 && (
         <p className="text-muted mt-3 text-sm">
-          실제로 있는지 확인되지 않은 인용이 들어간 문단 {recheck.removed}개는 답변에서 뺐어요.
+          법제처에 없다고 확인된 인용이 들어갔거나 1차 검사에서 걸린 문단 {recheck.removed}개는
+          답변에서 뺐어요.
         </p>
       )}
     </div>

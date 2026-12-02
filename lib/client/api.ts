@@ -1,5 +1,6 @@
 // 브라우저에서 부르는 API 도우미 (docs/API.md 2·4.1절). 화면(app/, components/)은 이 모듈로만 서버를 부른다.
 // 입력 원문은 요청 본문으로만 보내고 저장하지 않는다. 브라우저에 남기는 것은 마스킹본뿐이다 (DEC-006).
+import type { SearchAnswerView } from "@/lib/search/answer/types";
 import type { MaterialReading } from "@/lib/materials/limits";
 import { readTier } from "./tier";
 import type { StepEvent } from "@/lib/ai/policy";
@@ -7,6 +8,8 @@ import type { QuickPreview } from "@/lib/ai/quick-policy";
 import type { ErrorCode, ErrorDetails } from "@/lib/api/errors";
 import type { DemoAnalysisResult } from "@/lib/citations/policy";
 import type { PiiFinding } from "@/lib/pii";
+import type { EasyLawView } from "@/lib/search/easy/types";
+import type { WorldSearchResult } from "@/lib/search/world/types";
 
 export type ClientError = {
   code: ErrorCode;
@@ -90,10 +93,23 @@ export type SavedInquiry = {
   status: string;
   createdAt: string;
   followup: boolean;
+  /** 사용자가 바꾼 세션 이름 (DEC-073). 없으면 null */
+  title?: string | null;
 };
 
 /** 내 세션의 질문 (DEC-039·056, 로그인 필요) */
 export const getMyInquiries = () => call<SavedInquiry[]>("/api/v1/me/inquiries");
+
+/** 내 세션 이름 바꾸기 (DEC-073, 로그인 필요). null이면 이름을 지워 가린 질문 문장으로 돌아간다 */
+export const renameMyInquiry = (id: string, title: string | null) =>
+  call<{ id: string; title: string | null }>(`/api/v1/me/inquiries/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+
+/** 내 세션에서 빼기 (DEC-073, 로그인 필요). 질문·결과는 지우지 않는다 */
+export const removeMyInquiry = (id: string) =>
+  call<{ id: string; removed: true }>(`/api/v1/me/inquiries/${id}`, { method: "DELETE" });
 
 /** 마이페이지 프로필: Google 이름·사진 주소 (DEC-056, 로그인 필요). 이 화면 메모리에만 둔다 */
 export const getMyProfile = () =>
@@ -121,6 +137,9 @@ export function forgetQuestions() {
     // 이 기기에 둔 조회 이력(DEC-029)도 함께 지운다
     localStorage.removeItem("hz:recent");
     localStorage.removeItem("hz:pins");
+    // 비로그인 내 세션 목록(DEC-073)도 지운다
+    localStorage.removeItem("hz:sessions");
+    window.dispatchEvent(new Event("hz:sessions"));
   } catch {
     // 저장소를 못 쓰면 지울 것도 없다
   }
@@ -154,6 +173,8 @@ export type CaseRef = {
   court: string;
   decidedAt: string | null;
   sourceUrl: string;
+  /** 거르기 검색(개선안 A)에서만: 법제처 사건종류명, 없으면 사건번호 부호로 읽은 종류 */
+  caseType?: string | null;
 };
 export type CaseList = {
   items: CaseRef[];
@@ -166,6 +187,10 @@ export type CaseDetailView = CaseRef & {
   sections: { section: string; text: string }[];
   fromBody: boolean;
   citedStatutes: { raw: string; id: string | null }[];
+  /** 참조판례 (DEC-075 ⓑ): 법제처 원문 토막과 그 사건번호 */
+  citedCases?: { label: string; caseNo: string }[];
+  /** 법제처 판결유형 ("판결"·"결정") */
+  decisionType?: string | null;
   notice: string;
 };
 export type StatuteView = {
@@ -186,6 +211,21 @@ export type StatuteView = {
 /** 검색어는 본문으로 보낸다 — 주소·접속 기록에 남지 않게 (F-007) */
 export const searchCases = (q: string) =>
   call<CaseList>("/api/v1/cases", { method: "POST", body: JSON.stringify({ q }) });
+
+/** 판례 거르기·쪽 넘기기 (개선안 A). 법원·선고 연도·정렬은 법제처가 걸러 준다 */
+export type CaseFilterInput = {
+  court?: string | null;
+  fromYear?: string | null;
+  toYear?: string | null;
+  sort?: "source" | "newest" | "oldest" | "name";
+  page?: number;
+};
+export type CasePage = CaseList & { totalCount: number; page: number; pageSize: number };
+export const searchCasesPage = (q: string, f: CaseFilterInput) =>
+  call<CasePage>("/api/v1/cases", {
+    method: "POST",
+    body: JSON.stringify({ q, ...f, page: f.page ?? 1, sort: f.sort ?? "source" }),
+  });
 export const getCaseDetail = (id: string) =>
   call<CaseDetailView>(`/api/v1/cases/${encodeURIComponent(id)}`);
 export const getStatute = (id: string, asOf?: string) =>
@@ -314,6 +354,17 @@ export type AdminRuleRef = {
   sourceUrl: string;
 };
 
+/** 현행 법령 이름 검색 결과 (GET·POST /laws) */
+export type LawRef = {
+  id: string;
+  name: string;
+  kind: string | null;
+  agency: string | null;
+  promulgatedAt: string | null;
+  effectiveFrom: string | null;
+  sourceUrl: string;
+};
+
 const post = <T>(path: string, body: unknown) =>
   call<T>(path, { method: "POST", body: JSON.stringify(body) });
 
@@ -329,12 +380,61 @@ export const getOrdinance = (id: string) =>
   call<OrdinanceView>(`/api/v1/ordinances/${encodeURIComponent(id)}`);
 export const searchAdminRules = (q: string) =>
   post<Listed<AdminRuleRef>>("/api/v1/admin-rules", { q });
+export const searchLaws = (q: string) => post<Listed<LawRef>>("/api/v1/laws", { q });
+/** 국내·해외 법령 통합 검색 (DEC-074). 모델 없음 — 각국 공식 사이트 검색 결과만 */
+export type WorldLawList = WorldSearchResult & {
+  notice: string;
+  outcome: "grounded" | "no_result_in_scope";
+};
+export const searchWorldLaws = (q: string) => post<WorldLawList>("/api/v1/world-laws", { q });
+/** 검색 '물어보기' AI 답 (DEC-076). 검색 결과 목록과 따로 부른다 — 실패해도 목록은 그대로 보인다 */
+export const getSearchAnswer = (q: string, mode: "search" | "research", focus: "cases" | "laws") =>
+  post<SearchAnswerView>("/api/v1/search-answer", { q, mode, focus });
 export const getStatuteCases = (id: string) =>
   call<Listed<CaseRef>>(`/api/v1/statutes/${encodeURIComponent(id)}/cases`);
+/** 두 날짜 조문 비교 (DEC-075 ⓔ) */
+export type CompareSideView =
+  | {
+      date: string;
+      found: true;
+      lawName: string;
+      articleNo: string;
+      articleTitle: string;
+      body: string;
+      version: LawVersionView;
+    }
+  | { date: string; found: false; note: string; version: LawVersionView | null };
+export type StatuteCompareView = {
+  lawName: string;
+  articleNo: string;
+  from: CompareSideView;
+  to: CompareSideView;
+  diff: DiffPart[] | null;
+  same: boolean | null;
+  sameVersion: boolean;
+  notice: string;
+};
+export const compareStatute = (id: string, from: string, to: string) =>
+  call<StatuteCompareView>(
+    `/api/v1/statutes/${encodeURIComponent(id)}/compare?${new URLSearchParams({ from, to })}`,
+  );
+/** 조문 개정 이력 (DEC-075 ⓔ, 법제처 값 그대로) */
+export type ArticleRevisionView = {
+  mst: string | null;
+  promulgatedAt: string | null;
+  effectiveFrom: string | null;
+  revisionType: string | null;
+  changeReason: string | null;
+};
+export const getStatuteHistory = (id: string) =>
+  call<{ lawName: string; articleNo: string; items: ArticleRevisionView[]; notice: string }>(
+    `/api/v1/statutes/${encodeURIComponent(id)}/history`,
+  );
 export const getStatuteAt = (id: string, asOf?: string) =>
   getStatute(id, asOf) as Promise<ApiResult<StatuteTimeView>>;
 
 export type LawViews = {
+  easy: EasyLawView;
   articles: LawBase & {
     articles: { articleNo: string; title: string; text: string; effectiveFrom: string | null }[];
   };
@@ -348,6 +448,9 @@ export const getLawView = <K extends keyof LawViews>(lawName: string, view: K, m
   call<LawViews[K]>(
     `/api/v1/laws/${encodeURIComponent(lawName)}/${view}${mst ? `?${new URLSearchParams({ mst })}` : ""}`,
   );
+
+/** 법령 쉬운 설명 (DEC-074). 하루 질문 횟수에 들어가지 않는다 */
+export const getEasyLaw = (lawName: string) => getLawView(lawName, "easy");
 
 /** SSE 한 덩어리("event: …\ndata: …")를 읽는다. 형식이 다르면 null */
 export function parseSseBlock(block: string): { event: string; data: unknown } | null {
@@ -374,6 +477,8 @@ export async function analyzeStream(
   extra: { assistant?: string; onPreview?: (p: QuickPreview) => void } = {},
 ): Promise<ApiResult<AnalyzedResult>> {
   const assistant = extra.assistant ?? recallAssistant(id);
+  // 판례 아카이브 질문창(DEC-070)에서 보낸 질문: 단계는 Light 고정(서버도 고정), 보고 있던 판례를 근거로 넘긴다
+  const archive = assistant ? null : recallArchive(id);
   let res: Response;
   try {
     // 홈에서 고른 카테고리(DEC-028)는 무료 판례 검색에 고정 검색어 하나를 더하는 데만 쓴다. 정해진 값만 서버가 받는다
@@ -382,10 +487,12 @@ export async function analyzeStream(
       method: "POST",
       headers: { accept: "text/event-stream", "content-type": "application/json" },
       body: JSON.stringify({
-        tier: readTier(),
+        tier: archive ? "light" : readTier(),
         ...(category && { category }),
         ...(recallDeep(id) && { deep: true }),
         ...(assistant && { assistant }),
+        ...(archive && { archive: true }),
+        ...(archive && archive.focus.length > 0 && { focusCases: archive.focus }),
       }),
       credentials: "same-origin",
     });
@@ -431,6 +538,28 @@ const PKEY = (id: string) => `hz:p:${id}`;
 const CKEY = (id: string) => `hz:c:${id}`;
 const DKEY = (id: string) => `hz:d:${id}`;
 
+/**
+ * 다시 적어 보기 (DEC-067): 결과 없음 화면에서 홈으로 돌아갈 때 쓰던 질문(가린 문장)을 질문창에 다시 넣는다.
+ * 주소에 싣지 않고 이 탭의 저장소에만 한 번 건넨다 — 홈이 읽으면 바로 지운다.
+ */
+const DRAFT_KEY = "hz:draft";
+export function stashDraft(text: string) {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, text);
+  } catch {
+    // 저장소를 못 쓰면 빈 질문창으로 간다
+  }
+}
+export function takeDraft(): string | null {
+  try {
+    const t = sessionStorage.getItem(DRAFT_KEY);
+    sessionStorage.removeItem(DRAFT_KEY);
+    return t;
+  } catch {
+    return null;
+  }
+}
+
 /** DeepSearch로 보낸 질문 표시 (DEC-038). 개인정보가 아닌 표시 하나만 이 기기에 둔다 */
 export function rememberDeep(id: string) {
   try {
@@ -453,6 +582,33 @@ export function rememberAssistant(id: string, assistant: string) {
 export function recallAssistant(id: string): string | null {
   try {
     return sessionStorage.getItem(AKEY(id));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 판례 아카이브 질문창(DEC-070)에서 보낸 질문 표시와, 근거에 넣을 판례 일련번호(공개 자료 번호)만 이 기기에 둔다.
+ * 결과 화면에서 다시 분석해도 같은 조건(Light 고정·같은 판례)으로 간다
+ */
+const ARKEY = (id: string) => `hz:ar:${id}`;
+export function rememberArchive(id: string, focus: string[]) {
+  try {
+    sessionStorage.setItem(ARKEY(id), JSON.stringify({ focus: focus.slice(0, 2) }));
+  } catch {
+    // 저장소를 못 쓰면 고른 단계로 분석된다
+  }
+}
+
+export function recallArchive(id: string): { focus: string[] } | null {
+  try {
+    const raw = sessionStorage.getItem(ARKEY(id));
+    if (!raw) return null;
+    const v = JSON.parse(raw) as { focus?: unknown };
+    const focus = Array.isArray(v.focus)
+      ? v.focus.filter((x): x is string => typeof x === "string" && /^\d{1,12}$/.test(x))
+      : [];
+    return { focus };
   } catch {
     return null;
   }

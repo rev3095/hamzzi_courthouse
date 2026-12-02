@@ -27,6 +27,32 @@ export const WRITE_RATE: RateRule = { bucket: "write", limit: 30, windowSeconds:
 export const EXAMPLE_RATE: RateRule = { bucket: "example", limit: 30, windowSeconds: 3600 };
 /** 문서 초안 도우미(DEC-023): 같은 네트워크 1시간 10회 (유료 호출이라 따로 센다) */
 export const DOC_DRAFT_RATE: RateRule = { bucket: "doc_draft", limit: 10, windowSeconds: 3600 };
+/** 법령 쉬운 설명(DEC-074): 같은 네트워크 1시간 20회 (유료 호출일 수 있어 법령 조회와 따로 센다) */
+export const LAW_EASY_RATE: RateRule = { bucket: "law_easy", limit: 20, windowSeconds: 3600 };
+/** 검색 '물어보기' AI 답(DEC-076)을 새로 만드는 횟수: 같은 네트워크 1시간 30회. 저장해 둔 답을 다시 보는 것은 세지 않는다 */
+export const SEARCH_ANSWER_RATE: RateRule = {
+  bucket: "search_answer",
+  limit: 30,
+  windowSeconds: 3600,
+};
+/** 같은 네트워크가 같은 법령의 쉬운 설명을 모델로 만들 수 있는 하루(24시간 창) 횟수 (사용자 결정 2026-11-27) */
+export const LAW_EASY_DAILY_LIMIT = 20;
+/** 법령마다 따로 세는 하루 통. 통 이름에는 공개 법령 이름만 들어간다 */
+export const lawEasyDailyRule = (lawName: string): RateRule => ({
+  bucket: `law_easy_day:${lawName.normalize("NFKC").replace(/\s+/g, "")}`,
+  limit: LAW_EASY_DAILY_LIMIT,
+  windowSeconds: 86_400,
+});
+/** 하루 통을 한 번 센다. 넘었으면 false (오류로 막지 않고 모델 없는 정리로 돌린다) */
+export async function tryLawEasyDaily(lawName: string, headers: Headers): Promise<boolean> {
+  try {
+    await assertRateLimit(lawEasyDailyRule(lawName), headers);
+    return true;
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "RATE_LIMITED") return false;
+    throw e;
+  }
+}
 /** 서류 판독(F-015, DEC-052): 같은 네트워크 1시간 10회 (유료 호출이고 질문 횟수는 분석 때 세므로 따로 막는다) */
 export const CASEFILE_RATE: RateRule = { bucket: "casefile", limit: 10, windowSeconds: 3600 };
 /** 법인·사업자 공개 정보 조회(F-015): 같은 네트워크 1시간 30회 (외부 공식 API 호출) */
@@ -34,6 +60,18 @@ export const BUSINESS_RATE: RateRule = { bucket: "business", limit: 30, windowSe
 
 /** 사건 진행(F-016, DEC-053)의 AI 기능: 로그인 사용자 한 사람이 하루(24시간 창) 30회 — 임시값 */
 export const MATTER_AI_RATE: RateRule = { bucket: "matter_ai", limit: 30, windowSeconds: 86_400 };
+/** 리뉴얼 화면 비로그인 체험(2026-12-03): 읽기·쟁점 정리를 합쳐 같은 네트워크 하루(24시간 창) 6회 — 임시값 */
+export const MATTER_TRIAL_RATE: RateRule = {
+  bucket: "matter_trial",
+  limit: 6,
+  windowSeconds: 86_400,
+};
+/** 사건 자동 정리(DEC-073, Haiku): 자료가 바뀔 때마다 불러도 된다는 사용자 결정이라 따로 넉넉히 — 로그인 사용자 하루 120회 (임시값) */
+export const MATTER_AUTO_RATE: RateRule = {
+  bucket: "matter_auto",
+  limit: 120,
+  windowSeconds: 86_400,
+};
 
 /**
  * 유료(Claude) 분석 전체 상한 (DEC-026·036). 주간 금액 하나만 둔다(기본 $80, DEC-031 임시 — 하루 상한 없음).
@@ -166,5 +204,60 @@ export async function assertRateLimit(rule: RateRule, headers: Headers) {
   if (error) throw new Error("hit_rate_limit 실패");
   if (data !== true) {
     throw new ApiError("RATE_LIMITED", { reason: `${rule.bucket}_hourly`, limit: rule.limit });
+  }
+}
+
+/**
+ * 질문 남용 경고 (DEC-072, 절대 규칙 9): 지시문 바꾸기·모델 판별로 거절된 질문을 같은 네트워크(로그인은 계정)별
+ * 1시간 고정 창으로 센다. ABUSE_STRIKE_LIMIT번에 닿으면 그 창이 끝날 때까지 질문을 받지 않는다(RATE_LIMITED, reason abuse).
+ * 경고 카운터에는 IP 해시·계정 해시만 남고 질문 글은 남지 않는다.
+ */
+export const ABUSE_STRIKE_RULE: RateRule = { bucket: "abuse", limit: 5, windowSeconds: 3600 };
+
+/** 로그인 사용자는 계정 키만 본다 — 학교·회사 같은 공용 IP에서 다른 사람이 쌓은 경고로 막히지 않게. 비로그인은 IP 해시 */
+function abuseKeys(headers: Headers, userId?: string | null): string[] {
+  if (userId) return [`u:${hashUserId(userId)}`];
+  const ip = requestIpHash(headers);
+  return ip ? [ip] : [];
+}
+
+/** DB 함수와 같은 고정 창 시작 (date_bin(창, now(), '2000-01-01')) */
+export function windowStartIso(windowSeconds: number, now: Date = new Date()): string {
+  const origin = Date.UTC(2000, 0, 1);
+  const w = windowSeconds * 1000;
+  return new Date(origin + Math.floor((now.getTime() - origin) / w) * w).toISOString();
+}
+
+/** 거절된 질문 1건을 경고로 센다. 실패해도 거절 응답은 그대로 나간다 */
+export async function recordAbuseStrike(headers: Headers, userId?: string | null): Promise<void> {
+  const db = createServiceClient();
+  for (const key of abuseKeys(headers, userId)) {
+    try {
+      // 한도를 크게 줘서 세기만 한다 — 막을지는 assertNotAbuseBlocked가 ABUSE_STRIKE_RULE.limit로 본다
+      await db.rpc("hit_rate_limit", {
+        p_bucket: ABUSE_STRIKE_RULE.bucket,
+        p_key: key,
+        p_limit: 1_000_000,
+        p_window: `${ABUSE_STRIKE_RULE.windowSeconds} seconds`,
+      });
+    } catch {
+      // 세지 못해도 계속한다
+    }
+  }
+}
+
+/** 경고가 한도에 닿은 네트워크·계정이면 질문을 받지 않는다 (카운터를 올리지 않고 읽기만 한다) */
+export async function assertNotAbuseBlocked(headers: Headers, userId?: string | null) {
+  const keys = abuseKeys(headers, userId);
+  if (keys.length === 0) return;
+  const { data, error } = await createServiceClient()
+    .from("rate_limit_hits")
+    .select("hits")
+    .eq("bucket", ABUSE_STRIKE_RULE.bucket)
+    .eq("window_start", windowStartIso(ABUSE_STRIKE_RULE.windowSeconds))
+    .in("key_hash", keys);
+  if (error) return; // 읽지 못하면 막지 않는다 (질문 1건·주간 비용 상한은 그대로 받는다)
+  if ((data ?? []).some((r: { hits: number }) => r.hits >= ABUSE_STRIKE_RULE.limit)) {
+    throw new ApiError("RATE_LIMITED", { reason: "abuse", limit: ABUSE_STRIKE_RULE.limit });
   }
 }

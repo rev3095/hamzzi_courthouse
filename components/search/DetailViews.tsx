@@ -2,7 +2,7 @@
 // 판례 상세 /cases/[id] (F-003 AC3) · 조문 /statutes/[id] (F-004) · 결정문 /decisions/[domain]/[id] (DEC-029 제안).
 // 법제처에서 가져온 내용만 보여 준다. 없으면 "찾을 수 없음" — 대체 내용을 만들지 않는다 (API.md 3절 NOT_FOUND).
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   getCaseDetail,
@@ -23,8 +23,12 @@ import {
   SearchCredit,
   SearchNotice,
   recallSearch,
+  rememberSearch,
   searchErrorText,
 } from "./parts";
+import { AskArchive } from "./AskArchive";
+import { CaseActions, CitedCases, SameStatuteCases } from "./CaseExtras";
+import { StatuteTime } from "./StatuteTime";
 import { useRecordRecent } from "./recent";
 
 const noSubscribe = () => () => {};
@@ -93,14 +97,51 @@ export function useLoad<T>(key: string, load: () => Promise<ApiResult<T>>) {
   return state?.key === key ? state.r : null;
 }
 
+/**
+ * 상세 화면의 돌아가기 (DEC-067): 리서치·결과 화면에서 왔으면 그 화면으로 돌아가고, 처음부터 이 화면으로 들어왔으면 검색 화면으로 간다.
+ * 이 사이트 안에서 앞 화면이 있는지는 Navigation API(지원 브라우저) → 같은 사이트 referrer 순으로 본다.
+ */
+function BackLink() {
+  const router = useRouter();
+  const [canBack, setCanBack] = useState(false);
+  useEffect(() => {
+    try {
+      const nav = (window as { navigation?: { canGoBack?: boolean } }).navigation;
+      const sameSite =
+        !!document.referrer && new URL(document.referrer).origin === window.location.origin;
+      // 화면을 그린 뒤 브라우저 기록을 한 번 읽는다 (서버 렌더와 맞추려고 처음에는 검색 링크로 그린다)
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setCanBack(nav?.canGoBack ?? (sameSite && window.history.length > 1));
+    } catch {
+      setCanBack(false);
+    }
+  }, []);
+  return (
+    <Link
+      href="/search"
+      onClick={(e) => {
+        if (!canBack) return;
+        e.preventDefault();
+        // 새 탭으로 열어 앞 기록이 없으면 뒤로 가지 않는다 — 그때는 검색 화면으로 간다
+        const here = window.location.href;
+        window.history.back();
+        window.setTimeout(() => {
+          if (window.location.href === here) router.push("/search");
+        }, 400);
+      }}
+      className="text-link text-sm underline-offset-2 hover:underline"
+    >
+      {canBack ? "← 이전 화면으로" : "← 판례·법령 검색"}
+    </Link>
+  );
+}
+
 export function Shell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div
       className={`mx-auto w-full px-4 py-8 lg:py-12 ${wide ? "max-w-[1120px]" : "max-w-[860px]"}`}
     >
-      <Link href="/search" className="text-link text-sm underline-offset-2 hover:underline">
-        ← 판례·법령 검색
-      </Link>
+      <BackLink />
       <article className="rounded-panel border-line mt-4 border bg-white px-[18px] py-[22px] lg:px-8 lg:py-8">
         {children}
       </article>
@@ -173,6 +214,8 @@ export function CaseRoute() {
           판시사항·요지가 없어 개인정보를 가린 본문 일부를 보여 드려요
         </p>
       )}
+      {/* 보관함 담기 · 인용 표기 형식 (DEC-075 ⓑ) */}
+      <CaseActions c={c} />
       <TermsLegend terms={terms} />
       <Sections sections={c.sections} terms={terms} />
       {c.citedStatutes.length > 0 && (
@@ -202,8 +245,18 @@ export function CaseRoute() {
           </ul>
         </section>
       )}
-      <div className="mt-4">
+      {/* 참조판례 · 같은 조문이 나오는 판례 (DEC-075 ⓑ): 누를 때만 법제처에 묻는다 */}
+      <CitedCases items={c.citedCases ?? []} />
+      <SameStatuteCases selfId={c.id} statutes={c.citedStatutes} />
+      <div className="mt-4 flex flex-wrap items-center gap-4">
         <OriginalLink url={c.sourceUrl} label="법제처에서 판결 원문 보기 →" />
+        {/* 질문창 (DEC-070): 이 판례를 근거에 넣어 Light로 묻는다 */}
+        <AskArchive
+          focus={{
+            id: c.id,
+            title: [c.court, c.caseNo].filter(Boolean).join(" ") || c.caseName,
+          }}
+        />
       </div>
     </Shell>
   );
@@ -298,7 +351,8 @@ export function DiffText({ parts }: { parts: DiffPart[] }) {
 }
 
 const LAW_TOOLS: [string, string][] = [
-  ["articles", "법령 전문·판례"],
+  ["easy", "쉬운 설명"],
+  ["articles", "원문·판례"],
   ["three-tier", "3단 비교"],
   ["old-new", "신구조문 대조"],
   ["history", "개정 연혁"],
@@ -360,12 +414,28 @@ export function StatuteRoute() {
       kind: "조문",
     },
   );
-  if (!s)
+  if (!s) {
+    // 법령 이름이 정식 이름·공식 약칭과 맞지 않으면 조문을 못 찾는다 — 법령 탭에서 이름 일부로 다시 찾게 한다
+    const lawName = statuteId.split(":")[0]?.trim() ?? "";
+    const notFound = r && !r.ok && r.error.code === "NOT_FOUND" && lawName;
     return (
       <Shell>
         <Pending r={r} loading="법제처에서 조문을 불러오고 있어요…" />
+        {notFound && (
+          <p className="text-muted mt-3 text-sm leading-relaxed">
+            법령 이름이 정식 이름과 다르면 조문을 찾지 못해요.{" "}
+            <Link
+              href="/search?from=statute&kind=laws"
+              onClick={() => rememberSearch(lawName)}
+              className="text-link font-semibold underline-offset-2 hover:underline"
+            >
+              &lsquo;{lawName}&rsquo;(이)가 들어간 법령 찾기 →
+            </Link>
+          </p>
+        )}
       </Shell>
     );
+  }
   const at = s.atDate;
   return (
     <Shell>
@@ -452,6 +522,9 @@ export function StatuteRoute() {
           )}
         </section>
       )}
+
+      {/* 두 날짜 비교·조문 개정 이력 (DEC-075 ⓔ) */}
+      <StatuteTime id={s.id} initialFrom={s.asOf ?? undefined} />
 
       <section className="mt-8" aria-label="법령 도구">
         <H2>{s.lawName} 더 살펴보기</H2>

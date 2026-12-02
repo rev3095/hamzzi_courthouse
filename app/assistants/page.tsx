@@ -1,9 +1,10 @@
-// 전문 에이전트 소개 /assistants (F-018, DEC-057). 헤더 ☰ 메뉴의 "전문 에이전트"가 여기로 온다.
+// 전문 에이전트 소개 /assistants (F-018, DEC-057). 홈 아래 카드·푸터의 "전문 에이전트"가 여기로 온다 (DEC-067로 ☰ 메뉴에서 뺐다).
 // 고정 문안만 쓴다(AI 없음). 모델 이름은 화면에 싣지 않는다(답변 모드 이름만, 2026-11-19 사용자 요청).
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AssistantCards } from "@/components/assistants/AssistantCards";
 import { AI_NOTICE } from "@/lib/api/respond";
+import { PAGE_TITLE } from "@/components/ui/styles";
 
 export const metadata: Metadata = { title: "전문 에이전트 · 햄찌법원" };
 
@@ -14,8 +15,8 @@ const HOW = [
   },
   {
     title: "법령·판례로 정리한 답변",
-    // 서버 화면이라 클라이언트 모듈(TierSlider)의 TIER_TEXT를 읽지 않고 이름을 적는다 — ASSISTANT_ANSWER_TIER(max)와 같아야 한다
-    body: `이어서 그 분야의 조문과 판례를 법제처에서 찾아 답변 모드 Pro Max로 정리해요. 법제처 근거로 쓴 문단에는 출처와 인용 확인 결과를 달아 드려요.`,
+    // 서버 화면이라 클라이언트 모듈(TierSlider)의 TIER_TEXT를 읽지 않고 이름을 적는다 — ASSISTANT_ANSWER_TIER(pro)와 같아야 한다
+    body: `이어서 그 분야의 조문과 판례를 법제처에서 찾아 답변 모드 Pro로 정리해요. 법제처 근거로 쓴 문단에는 출처와 인용 확인 결과를 달아 드려요.`,
   },
   {
     title: "분야에 맞춘 자료",
@@ -35,9 +36,7 @@ export default function AssistantsPage() {
     <main className="bg-bg flex flex-1 flex-col">
       {/* 화면 구성 (2026-11-26 사용자 요청): 처음에는 '누구에게 물어볼지' 세 장만 보인다. 설명은 아래에 접어 둔다 */}
       <div className="mx-auto w-full max-w-[1000px] px-4 py-12 lg:py-16">
-        <h1 className="font-display text-ink text-[32px] font-bold lg:text-[38px]">
-          전문 에이전트
-        </h1>
+        <h1 className={PAGE_TITLE}>전문 에이전트</h1>
         <p className="text-muted mt-3 max-w-[560px] text-[16px] leading-[1.75]">
           분야를 고르고 대화하듯 물어보세요. 법령·판례를 근거로 정리해 드려요.
         </p>

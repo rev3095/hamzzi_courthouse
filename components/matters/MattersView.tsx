@@ -4,9 +4,13 @@
 // 판단 도구가 아니라 정리 도구다: 승패·유불리·책임 비율 같은 판정을 보여 주지 않는다 (절대 규칙 2).
 // 화면 구성 (2026-11-26 사용자 요청): 판례 리서치(DEC-054)처럼 사이트 기본 바탕 위에 같은 폭의 둥근 패널로 담고,
 // 화면은 둘뿐이다 — ① 사건 목록(새 사건 만들기 하나가 주된 행동) ② 사건 한 건(MatterBoard). 목록과 탭을 한 화면에 겹쳐 두지 않는다.
+// 자동 정리 (2026-11-27 사용자 요청, DEC-073): 목록은 한 줄씩이고, 자료가 바뀐 사건은 서버가 Haiku로 제목(이름을 비운 사건)·법 분야·
+// 한 줄 요약을 붙인다. 저장이 끝난 뒤와 목록을 연 뒤에 부르고, 자료가 그대로면 서버가 모델을 부르지 않는다.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { isSignedIn } from "@/lib/client/api";
+import { AI_NOTICE } from "@/lib/api/respond";
 import {
+  autoMatter,
   createMatter,
   deleteMatter,
   getMatter,
@@ -16,12 +20,22 @@ import {
   type LoadedMatter,
 } from "@/lib/client/matters";
 import { openParam } from "@/lib/client/sessions";
-import type { MatterData, MatterSummary } from "@/lib/matters/model";
+import type { StartMode } from "@/lib/matters/start";
+import {
+  MATTER_FIELD_LABEL,
+  autoSig,
+  autoStale,
+  type MatterData,
+  type MatterSummary,
+} from "@/lib/matters/model";
 import { useQuota } from "../useQuota";
+import { CaseSwitch } from "./CaseSwitch";
 import { MatterBoard } from "./MatterBoard";
 import { PresetWorkspace } from "./PresetWorkspace";
 import type { TabKey } from "./tabs";
-import { Empty, MatterCard, SectionTitle } from "./ui";
+import { NewMatter } from "./NewMatter";
+import { Empty, ListHead, MatterList, MatterListSkeleton, MatterRow } from "./ui";
+import { PAGE_LEAD, PAGE_TITLE } from "@/components/ui/styles";
 
 type Save = "idle" | "saving" | "saved" | "failed";
 
@@ -31,9 +45,12 @@ export function MattersView() {
     <div className="flex-1">
       <div className="mx-auto w-full max-w-[1320px] px-4 pt-8 pb-10 lg:pt-12">
         {quota === null ? (
-          <p className="text-muted text-sm" aria-live="polite">
-            불러오는 중…
-          </p>
+          // 로그인 여부를 받는 동안에도 제목과 진행·정리 전환은 먼저 보인다
+          <HomeHead>
+            <p className="text-muted mt-4 text-sm" aria-live="polite">
+              불러오는 중…
+            </p>
+          </HomeHead>
         ) : isSignedIn(quota) ? (
           <Workspace />
         ) : (
@@ -48,13 +65,12 @@ export function MattersView() {
 /** 사건 목록 화면의 머리 패널. 로그인하면 여기서 바로 새 사건을 만든다 */
 function HomeHead({ children }: { children?: ReactNode }) {
   return (
-    <section
-      aria-label="사건 진행"
-      className="rounded-panel bg-ink px-[18px] py-[22px] text-white lg:px-8 lg:py-8"
-    >
-      <p className="text-xs font-bold tracking-[0.14em] text-white/70">CASE WORKSPACE</p>
-      <h1 className="font-display mt-1 text-[26px] font-bold">사건 진행</h1>
-      <p className="mt-1 text-sm text-white/75">
+    <section aria-label="사건 진행">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE}>사건 진행</h1>
+        <CaseSwitch current="progress" />
+      </div>
+      <p className={PAGE_LEAD}>
         서류를 올리면 사실관계·당사자·쟁점으로 나눠 담는 정리 도구예요. 판단은 하지 않아요.
       </p>
       {children}
@@ -66,11 +82,14 @@ function Workspace() {
   const [list, setList] = useState<MatterSummary[] | null>(null);
   const [matter, setMatter] = useState<LoadedMatter | null>(null);
   const [firstTab, setFirstTab] = useState<TabKey>("overview");
-  const [title, setTitle] = useState("");
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [save, setSave] = useState<Save>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<{ id: string; data: MatterData } | null>(null);
+  // 자동 정리를 이미 부른 사건 (목록: 사건+고친 시각, 연 사건: 사건+자료 지문) — 같은 자료로 거듭 부르지 않는다
+  const tried = useRef(new Set<string>());
+  const [autoBusy, setAutoBusy] = useState<string[]>([]);
 
   const refresh = useCallback(async () => {
     const r = await listMatters();
@@ -83,18 +102,34 @@ function Workspace() {
     void refresh();
   }, [refresh]);
 
+  // 연 사건의 자동 정리: 받은 정리는 화면 자료에 합쳐 다음 저장 때 함께 보낸다(서버 저장이 앞선 저장과 겹쳐 빠졌을 때를 위해)
+  const autoOpen = useCallback(async (id: string, data: MatterData) => {
+    const key = `${id}:${autoSig(data)}`;
+    if (!autoStale(data) || tried.current.has(key)) return;
+    tried.current.add(key);
+    const r = await autoMatter(id);
+    if (!r.ok || !r.data.ai.used || !r.data.auto) return;
+    const { auto, title } = r.data;
+    setMatter((m) => (m && m.id === id ? { ...m, title, data: { ...m.data, auto } } : m));
+    // 저장을 기다리는 자료가 있으면 거기에도 넣는다. 없으면 화면 자료에 든 정리가 다음 저장 때 함께 간다 (제목은 서버가 저장한다)
+    if (pending.current?.id === id)
+      pending.current = { id, data: { ...pending.current.data, auto } };
+  }, []);
+
   const flush = useCallback(async () => {
     const job = pending.current;
     if (!job) return;
     pending.current = null;
     setSave("saving");
     const r = await saveMatter(job.id, { data: job.data });
-    if (r.ok) setSave("saved");
-    else {
+    if (r.ok) {
+      setSave("saved");
+      void autoOpen(job.id, job.data);
+    } else {
       setSave("failed");
       setError(matterErrorText(r.error.code, r.error.details?.reason));
     }
-  }, []);
+  }, [autoOpen]);
 
   // 고칠 때마다 잠깐 기다렸다가 저장한다. 화면을 떠날 때 남은 변경은 바로 보낸다
   const update = useCallback(
@@ -118,6 +153,27 @@ function Workspace() {
     },
     [flush],
   );
+
+  // 목록에서 자료가 바뀐 사건을 몇 건씩 정리한다. 서버가 건너뛴 사건(예산·민감정보)은 다시 부르지 않는다
+  useEffect(() => {
+    if (!list) return;
+    const todo = list.filter((m) => m.stale && !tried.current.has(`${m.id}@${m.updatedAt}`));
+    if (todo.length === 0) return;
+    const batch = todo.slice(0, 3);
+    for (const m of batch) tried.current.add(`${m.id}@${m.updatedAt}`);
+    let live = true;
+    // 목록을 받은 뒤 정리 중 표시를 켠다
+    setAutoBusy(batch.map((m) => m.id));
+    void (async () => {
+      for (const m of batch) await autoMatter(m.id);
+      setAutoBusy([]);
+      if (!live) return;
+      void refresh();
+    })();
+    return () => {
+      live = false;
+    };
+  }, [list, refresh]);
 
   function show(m: LoadedMatter, tab: TabKey) {
     setMatter(m);
@@ -146,14 +202,15 @@ function Workspace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function create() {
+  // 새 사건 만들기 창에서 받은 이름·자료로 만든다. 서류부터 시작하면 자료 탭, 직접 적었으면 개요 탭에서 연다
+  async function create(title: string, data: MatterData, mode: StartMode): Promise<string | null> {
     setError(null);
-    const r = await createMatter(title.trim());
-    if (!r.ok) return setError(matterErrorText(r.error.code, r.error.details?.reason));
-    setTitle("");
-    // 새 사건은 첫 단계(자료)에서 시작한다
-    show(r.data, "docs");
+    const r = await createMatter(title, data);
+    if (!r.ok) return matterErrorText(r.error.code, r.error.details?.reason);
+    setCreating(false);
+    show(r.data, mode === "docs" ? "docs" : "overview");
     void refresh();
+    return null;
   }
 
   async function back() {
@@ -183,7 +240,7 @@ function Workspace() {
         firstTab={firstTab}
         onBack={() => void back()}
         status={
-          <span className="text-[12px] text-white/70" aria-live="polite" data-testid="save-state">
+          <span className="text-muted text-[13px]" aria-live="polite" data-testid="save-state">
             {save === "saving"
               ? "저장 중…"
               : save === "saved"
@@ -214,58 +271,83 @@ function Workspace() {
       home={
         <>
           <HomeHead>
-            <form
-              className="mt-5 flex max-w-[640px] gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (title.trim()) void create();
-              }}
-            >
-              <input
-                className="text-ink placeholder:text-muted/70 min-h-12 w-full rounded-[8px] border border-white bg-white px-4 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-white/60"
-                value={title}
-                maxLength={80}
-                placeholder="새 사건 이름 (예: 용역 대금 내용증명)"
-                onChange={(e) => setTitle(e.target.value)}
-                aria-label="새 사건 이름"
-              />
+            <div className="rounded-panel border-line mt-6 flex flex-col gap-4 border bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="flex min-w-0 items-start gap-4">
+                <span
+                  aria-hidden="true"
+                  className="bg-cream text-ink flex size-12 shrink-0 items-center justify-center rounded-[12px] text-2xl leading-none font-bold"
+                >
+                  +
+                </span>
+                <div className="min-w-0">
+                  <p className="text-ink text-[17px] font-bold">새 사건 시작하기</p>
+                  <p className="text-muted mt-1 text-[13px] leading-relaxed">
+                    서류를 올려 AI가 나눠 담게 하거나, 상대방·있었던 일·요구를 칸에 나눠 직접 적어
+                    시작해요. 사건 자료는 내 계정에 저장되고, 목록의 법 분야와 한 줄 요약은
+                    AI(Haiku)가 이름·연락처를 가린 자료로 붙여요.
+                  </p>
+                </div>
+              </div>
               <button
-                type="submit"
-                className="text-ink min-h-12 shrink-0 rounded-[8px] bg-white px-5 text-[14px] font-bold whitespace-nowrap disabled:opacity-50"
-                disabled={!title.trim()}
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setCreating(true);
+                }}
+                className="bg-ink rounded-button min-h-12 shrink-0 px-6 text-[15px] font-bold whitespace-nowrap text-white"
+                data-testid="new-matter-open"
               >
-                사건 만들기
+                새 사건 만들기
               </button>
-            </form>
-            <p className="mt-2 text-[12px] text-white/60">
-              만들면 바로 서류 올리기로 넘어가요. 사건 자료는 내 계정에 저장돼요.
-            </p>
+            </div>
           </HomeHead>
           {alert}
-          <section aria-label="내 사건" className="mt-8">
-            <SectionTitle title="내 사건" />
+          {creating && <NewMatter onCreate={create} onClose={() => setCreating(false)} />}
+          <section aria-label="내 사건" className="mt-10">
+            <ListHead
+              title="내 사건"
+              count={list?.length}
+              hint={
+                list && list.length > 0
+                  ? "누르면 사건 화면이 열려요. 고친 내용은 바로 저장돼요."
+                  : undefined
+              }
+            />
             {list === null ? (
-              <p className="text-muted mt-3 text-[13px]" aria-live="polite">
-                불러오는 중…
-              </p>
+              <>
+                <p className="sr-only" aria-live="polite">
+                  불러오는 중…
+                </p>
+                <MatterListSkeleton rows={2} />
+              </>
             ) : list.length === 0 ? (
-              <div className="mt-3">
+              <div className="mt-4">
                 <Empty>
-                  아직 사건이 없어요. 위에 사건 이름을 적어 만들거나, 아래 가상 사건을 열어 먼저
+                  아직 사건이 없어요. 위에서 새 사건을 만들거나, 아래 가상 사건을 열어 먼저
                   둘러보세요.
                 </Empty>
               </div>
             ) : (
-              <ul
-                className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3"
-                data-testid="matter-list"
-              >
-                {list.map((m) => (
-                  <li key={m.id}>
-                    <MatterCard title={m.title} counts={m.counts} onClick={() => void open(m.id)} />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <MatterList testId="matter-list">
+                  {list.map((m) => (
+                    <MatterRow
+                      key={m.id}
+                      title={m.title}
+                      counts={m.counts}
+                      field={m.field ? MATTER_FIELD_LABEL[m.field] : null}
+                      gist={m.gist || m.summary}
+                      byAi={Boolean(m.gist)}
+                      updatedAt={m.updatedAt}
+                      pending={autoBusy.includes(m.id)}
+                      onClick={() => void open(m.id)}
+                    />
+                  ))}
+                </MatterList>
+                {list.some((m) => m.gist || m.field) && (
+                  <p className="text-muted mt-2 text-[12px]">{AI_NOTICE}</p>
+                )}
+              </>
             )}
           </section>
         </>

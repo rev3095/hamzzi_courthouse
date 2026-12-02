@@ -20,6 +20,7 @@ import {
   kstDayStartIso,
   questionsUsedToday,
   savesToHistory,
+  type ConsumeResult,
   type FinishResult,
   type Owner,
   type StoredPiiFindings,
@@ -28,6 +29,7 @@ import {
   finishedResultId,
   initialPiiFindings,
   isOwner,
+  ANALYSIS_LOCK_MS,
 } from "./policy";
 
 export type { Owner } from "./policy";
@@ -72,6 +74,39 @@ export type InquiryRow = {
 };
 
 const SENSITIVE_PURPOSE = "법률 정보 분석을 위한 민감정보 처리";
+
+/** 같은 질문을 다시 보내도 새로 분석하지 않는 시간 (DEC-072) */
+export const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * 같은 요청자가 DUPLICATE_WINDOW_MS 안에 분석을 마친, 가린 문장이 똑같은 질문 (DEC-072 — 같은 글을 되풀이해 보내 토큰을 쓰는 것 막기).
+ * 있으면 그 질문 번호. 비로그인은 세션, 로그인은 계정 기준이고, 이어 묻기는 앞 질문까지 같아야 한다
+ */
+export async function findRecentDuplicate(
+  owner: Owner,
+  maskedText: string,
+  parentInquiryId: string | null = null,
+): Promise<string | null> {
+  let q = createServiceClient()
+    .from("inquiries")
+    .select("id")
+    .eq("masked_text", maskedText)
+    .eq("status", "analyzed")
+    .gte("created_at", new Date(Date.now() - DUPLICATE_WINDOW_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1);
+  q =
+    owner.kind === "user"
+      ? q.eq("user_id", owner.userId)
+      : q.eq("anon_session_id", owner.anonSessionId);
+  // 이어 묻기는 같은 앞 질문에 단 것만 같은 질문으로 본다 ("그럼 어떻게 해요?"가 다른 흐름의 결과로 가지 않게)
+  q = parentInquiryId
+    ? q.eq("parent_inquiry_id", parentInquiryId)
+    : q.is("parent_inquiry_id", null);
+  const { data, error } = await q;
+  if (error) return null; // 읽지 못하면 막지 않는다
+  return (data?.[0] as { id: string } | undefined)?.id ?? null;
+}
 
 /** 비로그인 세션이 오늘(한국 시간) 쓴 질문 수 (F-001 AC3, DEC-024). 세션이 없거나 다른 날 센 값이면 0 */
 export async function getAnonQuestionsUsed(anonSessionId: string): Promise<number> {
@@ -334,13 +369,54 @@ export async function finishAnalysis(
   return finishedResultId(data as FinishResult);
 }
 
+/**
+ * 비로그인 하루 질문 1회를 직접 쓴다 — 질문 행이 없는 경로(리뉴얼 화면 체험의 쟁점 정리)용.
+ * 분석 경로는 이것을 쓰지 않고 finishAnalysis가 결과 저장과 한 트랜잭션으로 차감한다.
+ */
+export async function consumeAnonQuestion(
+  anonSessionId: string,
+  headers: Headers,
+): Promise<ConsumeResult> {
+  const { data, error } = await createServiceClient().rpc("consume_anon_question", {
+    p_session: anonSessionId,
+    p_ip_hash: anonIpHash(headers),
+    p_session_limit: ANON_QUESTION_LIMIT,
+    p_ip_limit: ANON_IP_DAILY_LIMIT,
+    p_window: ANON_IP_WINDOW,
+  });
+  if (error || typeof data !== "string") throw new Error("consume_anon_question 실패");
+  return data as ConsumeResult;
+}
+
 /** 분석 실패 표시 (재시도 허용). 실패 처리 중 오류는 원래 오류를 가리지 않게 삼킨다 */
+/**
+ * 분석 잠금 잡기 (DEC-065). 비어 있거나 ANALYSIS_LOCK_MS보다 오래된 잠금만 한 번의 조건부 update로 잡는다 — 동시에 두 요청이 와도 하나만 잡는다.
+ * 잡았으면 true, 다른 요청이 분석 중이면 false. 잠금 컬럼이 아직 없는 DB(마이그레이션 전)에서는 잠금 없이 지금처럼 분석한다.
+ */
+export async function claimAnalysis(inquiryId: string): Promise<boolean> {
+  const now = new Date();
+  const stale = new Date(now.getTime() - ANALYSIS_LOCK_MS).toISOString();
+  const { data, error } = await createServiceClient()
+    .from("inquiries")
+    .update({ analysis_started_at: now.toISOString() })
+    .eq("id", inquiryId)
+    .in("status", ["draft", "failed"])
+    .or(`analysis_started_at.is.null,analysis_started_at.lt.${stale}`)
+    .select("id");
+  if (error) {
+    // 잠금 컬럼이 아직 없는 DB(마이그레이션 전)만 잠금 없이 연다. 그 밖의 DB 오류는 올려 분석을 시작하지 않는다
+    if (error.code === "42703" || error.code === "PGRST204") return true;
+    throw new Error("claimAnalysis 실패");
+  }
+  return (data ?? []).length > 0;
+}
+
 export async function markInquiryFailed(inquiryId: string) {
   try {
-    // 같은 질문의 다른 요청이 이미 analyzed로 마쳤으면 덮어쓰지 않는다
+    // 같은 질문의 다른 요청이 이미 analyzed로 마쳤으면 덮어쓰지 않는다. 잠금을 풀어 바로 다시 시도할 수 있게 한다 (DEC-065)
     await createServiceClient()
       .from("inquiries")
-      .update({ status: "failed" })
+      .update({ status: "failed", analysis_started_at: null })
       .eq("id", inquiryId)
       .neq("status", "analyzed");
   } catch {
@@ -434,34 +510,80 @@ export type SavedInquiry = {
   status: InquiryRow["status"];
   createdAt: string;
   followup: boolean;
+  /** 사용자가 바꾼 세션 이름 (DEC-073, 마스킹본). 없으면 null — 화면은 가린 질문 문장을 보인다 */
+  title: string | null;
 };
 
 /** 내 세션에 싣는 남긴 질문 수 (최근 것부터). 화면이 한 페이지 10개씩 나눠 보인다 (DEC-056 ③, 이전 50) */
 export const SAVED_LIST_LIMIT = 200;
 
+type SavedRow = {
+  id: string;
+  masked_text: string;
+  status: InquiryRow["status"];
+  created_at: string;
+  parent_inquiry_id: string | null;
+  session_title?: string | null;
+};
+
+/** 없는 열(마이그레이션 적용 전)을 고른 오류 — Postgres undefined_column */
+const missingColumn = (e: { code?: string } | null) => e?.code === "42703";
+
 /** 내 질문 기록 (DEC-039): 로그인 사용자가 남기기로 한 질문, 최근 것부터 SAVED_LIST_LIMIT건. 마스킹본만 돌려준다 */
 export async function listSavedInquiries(userId: string): Promise<SavedInquiry[]> {
-  const { data, error } = await createServiceClient()
-    .from("inquiries")
-    .select("id, masked_text, status, created_at, parent_inquiry_id")
-    .eq("user_id", userId)
-    .eq("saved", true)
-    .order("created_at", { ascending: false })
-    .limit(SAVED_LIST_LIMIT);
+  const query = (cols: string) =>
+    createServiceClient()
+      .from("inquiries")
+      .select(cols)
+      .eq("user_id", userId)
+      .eq("saved", true)
+      .order("created_at", { ascending: false })
+      .limit(SAVED_LIST_LIMIT)
+      .returns<SavedRow[]>();
+  const base = "id, masked_text, status, created_at, parent_inquiry_id";
+  let { data, error } = await query(`${base}, session_title`);
+  // 세션 이름 열(마이그레이션 20261126194918)을 적용하기 전 DB에서도 목록은 보이게 한다
+  if (missingColumn(error)) ({ data, error } = await query(base));
   if (error) throw new Error("inquiries 조회 실패");
-  return (
-    data as {
-      id: string;
-      masked_text: string;
-      status: InquiryRow["status"];
-      created_at: string;
-      parent_inquiry_id: string | null;
-    }[]
-  ).map((r) => ({
+  return (data ?? []).map((r) => ({
     id: r.id,
     maskedText: r.masked_text,
     status: r.status,
     createdAt: r.created_at,
     followup: r.parent_inquiry_id !== null,
+    title: r.session_title ?? null,
   }));
+}
+
+/** 내 세션 이름 바꾸기 (DEC-073). 본인이 남긴 질문만 — 없거나 남의 것이면 404 */
+export async function renameSavedInquiry(
+  userId: string,
+  id: string,
+  title: string | null,
+): Promise<void> {
+  const { data, error } = await createServiceClient()
+    .from("inquiries")
+    .update({ session_title: title })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .eq("saved", true)
+    .select("id");
+  if (error) throw new Error("inquiries 저장 실패");
+  if ((data ?? []).length === 0) throw new ApiError("NOT_FOUND");
+}
+
+/**
+ * 내 세션에서 빼기 (DEC-073). 질문·결과는 지우지 않고 '기록에 남기기'만 끈다 — 하루 질문 횟수는 오늘 분석 수로 세므로
+ * 행을 지우면 횟수가 되살아난다. 기록을 모두 지우는 길은 마이페이지 '내 기록 삭제'(DELETE /me/data)다.
+ */
+export async function unsaveInquiry(userId: string, id: string): Promise<void> {
+  const { data, error } = await createServiceClient()
+    .from("inquiries")
+    .update({ saved: false })
+    .eq("id", id)
+    .eq("user_id", userId)
+    .eq("saved", true)
+    .select("id");
+  if (error) throw new Error("inquiries 저장 실패");
+  if ((data ?? []).length === 0) throw new ApiError("NOT_FOUND");
 }

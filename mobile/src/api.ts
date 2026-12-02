@@ -73,8 +73,8 @@ export async function probe(): Promise<boolean> {
 export type Tier = "light" | "pro" | "max";
 export const TIER_LABEL: Record<Tier, { name: string; hint: string }> = {
   light: { name: "Light", hint: "빠르게" },
-  pro: { name: "Pro", hint: "중간" },
-  max: { name: "Pro Max", hint: "기본 · 깊게" },
+  pro: { name: "Pro", hint: "기본 · 중간" },
+  max: { name: "Pro Max", hint: "깊게" },
 };
 
 export type Quota = {
@@ -272,7 +272,15 @@ export function errorText(e: ApiError): string {
     return `사진·문서는 ${CASEFILE_LIMITS.maxImages}개까지 올릴 수 있어요.`;
   if (e.code === "VALIDATION_ERROR" && reason === "too_large")
     return "자료가 너무 커요. 장수를 줄이거나 더 작은 사진으로 올려 주세요.";
+  if (e.code === "RATE_LIMITED" && reason === "abuse")
+    return "법률과 상관없는 요청이 여러 번 있어 잠시 질문을 받지 않아요. 잠시 뒤에 다시 해 주세요.";
   if (e.code === "RATE_LIMITED") return "요청이 많아요. 잠시 뒤에 다시 해 주세요.";
+  if (e.code === "OFF_TOPIC")
+    return "햄찌법원은 법률 문제만 상담해요. 겪고 있는 일이나 궁금한 법·제도를 적어 주세요.";
+  if (e.code === "REPETITIVE_INPUT")
+    return "같은 내용이 여러 번 반복돼 있어요. 반복을 지우고 한 번만 적어 주세요.";
+  if (e.code === "DUPLICATE_QUESTION")
+    return "방금 같은 질문을 보냈어요. 앞의 답변을 확인해 주세요.";
   if (e.code === "FORBIDDEN" && reason === "wrong_password") return "비밀번호가 맞지 않아요.";
   if (e.code === "FORBIDDEN") return "이 글을 쓴 계정으로 로그인해야 해요.";
   if (e.code === "NOT_FOUND") return "찾을 수 없어요.";
