@@ -41,6 +41,7 @@ export function RenewalBoard({
   data,
   plan: planIn,
   unknowns: unknownsIn,
+  planStale = false,
   sample,
   done,
   issuesBusy,
@@ -56,6 +57,8 @@ export function RenewalBoard({
   plan: DeepPlan | null;
   /** 자료에 적히지 않아 확인이 필요한 사실 */
   unknowns: string[];
+  /** 쟁점이 이 화면 밖에서 바뀌어, 전에 받은 정리판을 뺐다 */
+  planStale?: boolean;
   /** 가상 예시 (고쳐도 저장하지 않고 AI를 부르지 않는다) */
   sample: boolean;
   /** '정리함'으로 표시한 쟁점 id */
@@ -396,6 +399,12 @@ export function RenewalBoard({
                   쟁점 {data.issues.length}개 가운데 {doneCount}개를 정리했어요. 하나씩 살펴보고
                   &lsquo;정리함&rsquo;으로 표시해요.
                 </p>
+                {planStale && !plan && (
+                  <p className="rounded-card border-line text-ink border bg-white px-4 py-3 text-[14px] leading-relaxed">
+                    쟁점이 이 화면 밖에서 바뀌었을 수 있어요. 전에 받은 예상 반론·대응은 지금 쟁점과
+                    맞지 않을 수 있어 보이지 않게 했어요.
+                  </p>
+                )}
                 {plan && plan.sides.length > 0 && (
                   <section className={CARD}>
                     <h2 className={H2}>지금 놓인 상황</h2>

@@ -9,6 +9,7 @@ import { buildFile } from "@/lib/documents/export";
 import { crc32, zipStore } from "@/lib/documents/export/zip";
 import { DOCUMENT_KINDS, MatterDataZ } from "./test-deps";
 import { emptyMatter, type MatterData } from "@/lib/matters/model";
+import { LEGACY_SLACK_MS, legacyPlanFits, planFits, planKey } from "./plan-fit";
 import {
   blankDoc,
   exportBlocks,
@@ -570,5 +571,37 @@ describe("받은 서류 위의 쟁점 표시 (marks)", () => {
         expect(m.issue >= 1 && m.issue <= ex.data.issues.length, ex.id).toBe(true);
       }
     }
+  });
+});
+
+describe("정리판과 쟁점 번호 맞추기 (plan-fit)", () => {
+  const ids = (...xs: string[]) => xs.map((id) => ({ id }));
+
+  test("F-016 정리판을 받을 때의 쟁점이 같은 자리에 있으면 맞는다 — 뒤에 더한 쟁점은 번호를 바꾸지 않는다", () => {
+    const key = planKey(ids("a", "b", "c"));
+    expect(key).toEqual(["a", "b", "c"]);
+    expect(planFits(key, ids("a", "b", "c"))).toBe(true);
+    expect(planFits(key, ids("a", "b", "c", "d"))).toBe(true);
+  });
+
+  test("F-016 쟁점을 다시 정리했거나 지웠거나 순서를 바꿨으면 맞지 않는다", () => {
+    const key = ["a", "b", "c"];
+    expect(planFits(key, ids("x", "y", "z"))).toBe(false);
+    expect(planFits(key, ids("a", "c"))).toBe(false);
+    expect(planFits(key, ids("b", "a", "c"))).toBe(false);
+    expect(planFits(key, ids("d", "a", "b", "c"))).toBe(false);
+    expect(planFits(key, [])).toBe(false);
+    expect(planFits([], ids("a"))).toBe(false);
+  });
+
+  test("F-016 번호표 없는 옛 기록은 이 기기에서 만진 뒤 계정의 사건이 바뀌었으면 맞지 않는다", () => {
+    const local = "2026-12-03T10:00:00.000Z";
+    expect(legacyPlanFits(local, "2026-12-03T10:00:02.000Z")).toBe(true);
+    expect(legacyPlanFits(local, "2026-12-03T09:00:00.000Z")).toBe(true);
+    expect(
+      legacyPlanFits(local, new Date(Date.parse(local) + LEGACY_SLACK_MS + 1).toISOString()),
+    ).toBe(false);
+    expect(legacyPlanFits("", "2026-12-03T10:00:00.000Z")).toBe(false);
+    expect(legacyPlanFits(local, "알 수 없음")).toBe(false);
   });
 });
