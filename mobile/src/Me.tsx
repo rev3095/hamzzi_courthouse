@@ -16,6 +16,7 @@ import { WEB_URL } from "@/lib/reader/source";
 import face from "@/public/mascot/hamzzi-face.webp?url";
 import appVersion from "../app-version.json";
 import { getQuota, getSeeds, type Quota } from "./api";
+import { logout } from "./auth";
 import { EXAMPLES, LIBRARY } from "./library";
 import type { Ctx } from "./nav";
 import { Divider, Icon, Laurel } from "./ornament";
@@ -74,7 +75,7 @@ export function MeScreen({ ctx }: { ctx: Ctx }) {
     return () => {
       on = false;
     };
-  }, [live]);
+  }, [live, ctx.signedIn]);
 
   const signedIn = quota?.anonymous === false;
 
@@ -97,12 +98,43 @@ export function MeScreen({ ctx }: { ctx: Ctx }) {
                   ? `오늘 남은 질문 ${quota.remaining}/${quota.limit}`
                   : "연결 상태를 확인하고 있어요."}
           </p>
-          {!signedIn && (
-            <Out href={`${WEB_URL}/me`} online={ctx.online} className="textlink">
-              웹에서 Google로 로그인
-            </Out>
+          {live && !signedIn && (
+            <button className="primary sm" onClick={ctx.login}>
+              Google로 로그인
+            </button>
+          )}
+          {live && signedIn && (
+            <button
+              className="textbtn"
+              onClick={() =>
+                void logout().then(() => {
+                  setQuota(null);
+                  setSeeds(null);
+                })
+              }
+            >
+              로그아웃
+            </button>
           )}
         </div>
+      </section>
+
+      <section className="doors">
+        <button onClick={() => ctx.go({ name: "matters" })}>
+          <Icon name="column" />
+          <b>사건 진행</b>
+          <span>내 사건 자료·사실 흐름·쟁점을 한곳에 정리 (로그인)</span>
+        </button>
+        <button onClick={() => ctx.go({ name: "assistants" })}>
+          <Icon name="chat" />
+          <b>전문 에이전트</b>
+          <span>내집마련·고소미·중고천국</span>
+        </button>
+        <button onClick={() => ctx.go({ name: "about", page: "intro" })}>
+          <Icon name="wreath" />
+          <b>햄찌법원 소개</b>
+          <span>기능 가이드·향후 계획·문의</span>
+        </button>
       </section>
 
       <section className="statrow" aria-label="기기 안 자료">

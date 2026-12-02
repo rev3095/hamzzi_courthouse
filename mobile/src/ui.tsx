@@ -1,9 +1,10 @@
 // 앱 공통 화면 조각 (DEC-049): 안내 띠, 아래에서 올라오는 창, 답변 보기, 절차 순서.
 // 답변은 인용 검증을 통과한 문단만 보여 준다(절대 규칙 1). 승패·유불리를 말하는 표시는 없다(절대 규칙 2).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DemoAnalysisResult } from "@/lib/citations/policy";
 import { hasTimeline, type ProcedurePlan } from "@/lib/procedure/policy";
 import { DIFFICULTY_LABEL, PROCEDURE_NOTICE, type OfficialLink } from "@/lib/procedure/steps";
+import { pushCloser } from "./native";
 import { Icon } from "./ornament";
 
 export function Notice({ children }: { children: ReactNode }) {
@@ -41,7 +42,10 @@ export function Out({
   );
 }
 
-/** 아래에서 올라오는 창 (확인·글쓰기). 브라우저 확인창을 쓰지 않는다 */
+/**
+ * 창 (확인·글쓰기). 휴대폰에서는 아래에서 올라오고, 넓은 화면·가로 화면에서는 가운데 대화상자로 뜬다(styles.css).
+ * Android 뒤로 가기 키·Esc로 닫힌다. 브라우저 확인창을 쓰지 않는다.
+ */
 export function Sheet({
   title,
   onClose,
@@ -51,23 +55,49 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const unregister = pushCloser(() => closeRef.current());
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeRef.current();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const prev = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    document.documentElement.classList.add("sheet-open");
+    return () => {
+      unregister();
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("sheet-open");
+      prev?.focus?.();
+    };
+  }, []);
   return (
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={title}>
       <button className="sheet-dim" aria-label="닫기" onClick={onClose} />
-      <div className="sheet">
+      <div className="sheet" ref={box} tabIndex={-1}>
         <div className="sheet-head">
           <h2>{title}</h2>
           <button className="textbtn" onClick={onClose}>
             닫기
           </button>
         </div>
-        {children}
+        <div className="sheet-body">{children}</div>
       </div>
+    </div>
+  );
+}
+
+/** 잠깐 떴다 사라지는 안내 */
+export function Toast({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <div className="toast" role="status">
+      {text}
     </div>
   );
 }
@@ -80,6 +110,18 @@ export function sourceLabel(source: string): string {
 }
 
 type Tab = "answer" | "laws" | "cases" | "check";
+
+/** 한눈에 보기: 문단 앞 셋의 첫 문장을 이어 붙인다 — 모델이 새로 쓴 문장이 아니다 (웹 S-04와 같음) */
+function glanceOf(points: { text: string }[]): string {
+  return points
+    .slice(0, 3)
+    .map((p) => {
+      const t = p.text.trim();
+      const m = t.match(/^.+?[.?!](?=\s|$)/);
+      return (m ? m[0] : t).trim();
+    })
+    .join(" ");
+}
 
 /** 답변 보기: 검증된 문단 · 근거 법령 · 판례 · 검증 기록 */
 export function AnswerView({ result, online }: { result: DemoAnalysisResult; online: boolean }) {
@@ -120,17 +162,27 @@ export function AnswerView({ result, online }: { result: DemoAnalysisResult; onl
                 : "근거를 확인한 문단이 없어 답변 문단을 싣지 않았어요. 찾은 법령과 판례는 옆 탭에서 볼 수 있어요."}
             </p>
           )}
+          {points.length > 0 && (
+            <div className="glance">
+              <b>한눈에 보기</b>
+              <p>{glanceOf(points)}</p>
+              <span>아래 답변 문단의 첫 문장을 모은 요약이에요</span>
+            </div>
+          )}
           {points.map((p, i) => (
             <article key={i} className="stele">
               <span className="numeral" aria-hidden="true">
                 {ROMAN[i] ?? i + 1}
               </span>
               <p>{p.text}</p>
-              {p.quote && <blockquote>{p.quote}</blockquote>}
-              <p className="cite">
-                <Icon name="check" size={13} />
-                근거 확인 · {sourceLabel(p.source)}
-              </p>
+              {/* 법제처 근거 없이 모델이 쓴 문단(DEC-055)은 출처 표시 없이 문단만 보인다 (웹과 같음) */}
+              {p.check !== "model" && p.quote && <blockquote>{p.quote}</blockquote>}
+              {p.check !== "model" && (
+                <p className="cite">
+                  <Icon name="check" size={13} />
+                  근거 확인 · {sourceLabel(p.source)}
+                </p>
+              )}
             </article>
           ))}
           {points.length > 0 && (

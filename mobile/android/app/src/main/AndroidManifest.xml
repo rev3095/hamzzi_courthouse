@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Google 로그인 뒤 바깥 브라우저가 hamzzi://auth 로 앱에 돌아온다 (DEC-035 확장, mobile/src/auth.ts) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hamzzi" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <provider
