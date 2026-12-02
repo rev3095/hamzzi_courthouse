@@ -4,7 +4,7 @@
 // 기존 DeepSearch 경로(구조화 → 쟁점별 검색 → 답변)와 인용 검증을 그대로 쓰고, 검증을 통과한 문단만 쟁점에 잇는다 (절대 규칙 1).
 // 쟁점은 "살펴볼 질문"이다 — 승패·유불리·책임을 판정하지 않는다 (절대 규칙 2). 결과는 여기서 저장하지 않는다.
 import { organizeIssues } from "@/lib/ai/matter";
-import { isTierId, tierOf } from "@/lib/ai/models";
+import { isTierId, longDeepOf, tierOf } from "@/lib/ai/models";
 import { ApiError } from "@/lib/api/errors";
 import { AI_NOTICE, ok } from "@/lib/api/respond";
 import { readJson, withRoute } from "@/lib/api/route";
@@ -29,16 +29,22 @@ export const POST = withRoute(async (req, _ctx, scope) => {
 
   const matter = await getMatter(user.userId, matterId);
   const masked = maskForModel(text, maskNamesOf(matter.data, personNames));
-  const profile = tierOf(tier);
-  const r = await runMatterAi(user, profile.deep.weight, () =>
-    organizeIssues(masked.text, { tier: profile.id }),
+  // plan: true(리뉴얼 화면)면 긴 질문 설정으로 돌려 사건 정리판(입장·예상 반론과 대응)을 함께 받는다 — 예산도 그 상한으로 잡는다.
+  // 이 길은 보낸 tier와 상관없이 Light(Haiku)로 고정한다 (리뉴얼 화면의 AI는 모두 Haiku)
+  const long = body.plan === true;
+  const profile = tierOf(long ? "light" : tier);
+  const r = await runMatterAi(
+    user,
+    long ? longDeepOf(profile.id).weight : profile.deep.weight,
+    () => organizeIssues(masked.text, { tier: profile.id, long }),
   );
   const res = ok(
     r.skipped
-      ? { issues: [], unknowns: [], ai: r.skipped, notice: null }
+      ? { issues: [], unknowns: [], plan: null, ai: r.skipped, notice: null }
       : {
           issues: r.out.issues,
           unknowns: r.out.unknowns,
+          plan: r.out.plan,
           ai: { used: true },
           notice: AI_NOTICE,
         },

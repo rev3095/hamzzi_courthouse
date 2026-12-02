@@ -8,6 +8,8 @@ import type {
   MatterSource,
   MatterSummary,
 } from "@/lib/matters/model";
+import type { DeepPlan } from "@/lib/ai/deep-policy";
+import type { TierId } from "@/lib/ai/models";
 import { call } from "./api";
 import { attachmentBody, type BusinessLookup, type PreparedImage } from "./casefile";
 import { readTier } from "./tier";
@@ -59,16 +61,27 @@ export const readMatterDocs = async (images: PreparedImage[]) =>
 export type IssuesResult = {
   issues: { title: string; points: { text: string; label: string; url: string }[] }[];
   unknowns: string[];
+  /** 사건 정리판 — plan: true로 부른 때만 (리뉴얼 화면) */
+  plan?: DeepPlan | null;
   ai: AiState<"free_mode" | "budget">;
   notice: string | null;
 };
-/** matterId: 서버가 그 사건의 당사자 이름을 직접 모아 가린다. personNames는 아직 저장 전인 이름을 더할 뿐이다 */
-export const organizeIssues = (matterId: string, text: string, personNames: string[]) =>
+/**
+ * matterId: 서버가 그 사건의 당사자 이름을 직접 모아 가린다. personNames는 아직 저장 전인 이름을 더할 뿐이다.
+ * options.tier를 주면 이 기기에서 고른 단계 대신 그 단계로, options.plan이면 사건 정리판을 함께 받는다 (리뉴얼 화면).
+ */
+export const organizeIssues = (
+  matterId: string,
+  text: string,
+  personNames: string[],
+  options: { tier?: TierId; plan?: boolean } = {},
+) =>
   post<IssuesResult>("/api/v1/matters/issues", {
     matterId,
     text,
     personNames,
-    tier: readTier(),
+    tier: options.tier ?? readTier(),
+    ...(options.plan && { plan: true }),
     consent: true,
   });
 
