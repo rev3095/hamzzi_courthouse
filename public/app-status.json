@@ -1,0 +1,6 @@
+{
+  "_note": "앱(Capacitor) 업데이트 안내 (docs/08 3.4). 웹 배포로 바뀐다 — 앱은 켤 때 이 파일을 읽어 자기 versionCode와 비교한다. latest = 스토어에 올라간 최신 버전(올린 뒤에만 올린다), min = 이보다 낮은 앱은 서버 API와 맞지 않아 업데이트가 꼭 필요하다(API를 바꿔 옛 앱이 깨질 때만 올린다).",
+  "latestVersionCode": 3,
+  "latestVersionName": "1.2.0",
+  "minVersionCode": 3
+}

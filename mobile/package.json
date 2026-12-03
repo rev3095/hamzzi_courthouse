@@ -1,6 +1,11 @@
 {
   "name": "hamzzi-courthouse-mobile",
   "private": true,
-  "description": "햄찌법원 Android·iOS 앱 (Capacitor, DEC-048). 의존성은 저장소 루트 package.json에 있다 — 이 파일은 Capacitor CLI가 앱 폴더를 찾는 표시다.",
-  "version": "1.1.0"
+  "description": "햄찌법원 Android·iOS 앱 (Capacitor, DEC-048). 설치는 저장소 루트 package.json이 한다(이 폴더는 pnpm 작업 공간이 아니다). 아래 dependencies는 Capacitor CLI가 cap sync 때 네이티브 플러그인을 찾는 목록이다 — 루트 devDependencies와 같은 버전으로 맞추고, 플러그인을 더하면 여기에도 적는다.",
+  "version": "1.2.0",
+  "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/keyboard": "^8.0.6"
+  }
 }

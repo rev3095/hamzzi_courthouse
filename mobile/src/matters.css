@@ -1,0 +1,632 @@
+/* 앱 사건 진행 (F-016, DEC-053) — mobile/src/Matters.tsx 전용. 접두어 mt-.
+   휴대폰 한 줄 배치(폭 320px부터), 태블릿에서는 720px까지 넓어진다. 색은 styles.css :root 변수만 쓴다. */
+.mt-root {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.mt-root input,
+.mt-root textarea,
+.mt-root select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+.mt-root textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+.mt-root input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  padding: 0;
+  flex: none;
+  margin-top: 2px;
+  accent-color: var(--aegean);
+}
+.mt-root .ghost.sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+}
+.mt-root .primary,
+.mt-root .ghost {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* 머리 */
+.mt-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 2px 0;
+}
+.mt-head h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+.mt-head > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.mt-head .primary {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+.mt-eyebrow {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.mt-create {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+@media (min-width: 480px) {
+  .mt-create {
+    flex-direction: row;
+  }
+  .mt-create .primary {
+    flex: none;
+  }
+}
+
+/* 공통 */
+.mt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mt-title {
+  margin-top: 6px;
+}
+.mt-title h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+.mt-title p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.mt-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.mt-root .small {
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.mt-label {
+  margin: 0;
+  color: var(--aegean);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.mt-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.mt-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.mt-row.between {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.mt-row.top {
+  align-items: flex-start;
+}
+.mt-row.end {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.mt-row.gap > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--tablet);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mt-card p {
+  margin: 0;
+}
+.mt-card.lead {
+  border-color: #d9c9a0;
+  background: linear-gradient(180deg, var(--tablet), var(--honey));
+}
+.mt-card .ghost,
+.mt-card .textbtn {
+  align-self: flex-start;
+}
+.mt-card .primary.block {
+  width: 100%;
+}
+.mt-stack,
+.mt-list,
+.mt-bullets,
+.mt-links,
+.mt-points,
+.mt-rels,
+.mt-flow,
+.mt-thumbs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mt-stack,
+.mt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mt-bullets li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.mt-bullets li + li {
+  margin-top: 4px;
+}
+.mt-bullets li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.7em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+.mt-bullets em,
+.mt-rels em {
+  color: var(--muted);
+  font-style: normal;
+}
+.mt-links li + li {
+  margin-top: 2px;
+}
+.mt-name {
+  font-size: 1rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.mt-kind {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+.mt-counts {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.mt-aitag {
+  align-self: flex-start;
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid #d9c9a0;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+.mt-x {
+  flex: none;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.mt-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--terracotta);
+  border-radius: 10px;
+  background: #fff;
+}
+.mt-alert p {
+  margin: 0;
+  color: var(--terracotta);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.mt-alert .ghost {
+  align-self: flex-start;
+}
+.mt-lock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+.mt-lock p {
+  margin: 0;
+}
+.mt-lock .ghost {
+  align-self: flex-start;
+}
+.mt-done {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--honey);
+  font-size: 0.875rem;
+}
+.mt-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid #d9c9a0;
+  border-radius: 12px;
+  background: var(--tablet);
+}
+.mt-banner p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.mt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mt-field > span {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.mt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.mt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mt-chips button,
+.mt-tabs button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--tablet);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mt-chips button.on,
+.mt-tabs button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.mt-fold summary {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  color: var(--aegean);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mt-fold pre {
+  margin: 4px 0 0;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--marble);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mt-danger-link {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 8px 0;
+  color: var(--terracotta);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mt-sheet-text {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+/* 사건 목록 */
+.mt-item-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.mt-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 60px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--tablet);
+  color: var(--ink);
+  text-align: left;
+}
+.mt-item b {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.mt-item-row .mt-x {
+  align-self: center;
+}
+@media (min-width: 600px) {
+  .mt-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 사건 한 건 */
+.mt-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin-top: 12px;
+}
+.mt-bhead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--aegean);
+  color: #fff;
+}
+.mt-bhead h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.mt-counts.light {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+}
+.mt-back {
+  min-height: 36px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.mt-save {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 0.75rem;
+}
+.mt-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 2px 16px 4px;
+  scrollbar-width: none;
+}
+.mt-tabs::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 752px) {
+  .mt-tabs {
+    margin: 0;
+    padding: 2px 0 4px;
+  }
+}
+.mt-panel > section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mt-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 자료 */
+.mt-file {
+  display: none;
+}
+.mt-root input.mt-file {
+  display: none;
+}
+.mt-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 8px;
+}
+.mt-thumbs li {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--cream);
+}
+.mt-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mt-doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--aegean);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.mt-thumbs button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(26, 34, 51, 0.75);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* 사실 흐름 */
+.mt-flow {
+  display: flex;
+  flex-direction: column;
+  border-left: 2px solid var(--gold-soft);
+  margin-left: 6px;
+}
+.mt-flow li {
+  position: relative;
+  padding: 4px 0 12px 16px;
+}
+.mt-flow li::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: 10px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: var(--tablet);
+}
+.mt-flow p {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mt-when {
+  color: var(--aegean);
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+/* 당사자 */
+.mt-rels li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+
+/* 쟁점 */
+.mt-root textarea.mt-issue-title {
+  min-height: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-weight: 800;
+  font-size: 1rem;
+  resize: none;
+}
+.mt-points li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.mt-points p {
+  margin: 0 0 2px;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.mt-rowblock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

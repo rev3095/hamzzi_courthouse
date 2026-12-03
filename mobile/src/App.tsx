@@ -1,8 +1,10 @@
-// 햄찌법원 앱 (DEC-048·049). 웹의 기능을 앱 화면으로 옮겼다: 질문(AI 답변·규칙 판독)·판례 법령 탐색·절차와 서식·커뮤니티·내 정보.
+// 햄찌법원 앱 (DEC-048·049). 웹의 기능을 앱 화면으로 옮겼다: 질문(AI 답변·규칙 판독·DeepSearch·자료 첨부·서류 분석)·
+// 판례 법령 탐색·절차와 서식·커뮤니티·내 정보·전문 에이전트·사건 진행·소개.
 // - 서버에 닿으면 웹과 같은 API로 동작한다(횟수·금액 상한·인용 검증은 서버). 닿지 않으면 기기 안 자료(규칙 판독·검증된 예시)로 동작한다.
 // - 질문은 기기에 저장하지 않고 주소(URL)에 넣지 않는다. 바깥 링크는 공식 기관·법제처·햄찌법원 웹만 연다.
-// - 승패·유불리를 말하는 표시가 없다(절대 규칙 2). AI 답변에는 AI_NOTICE, 규칙 판독에는 READER_NOTICE를 붙인다.
-import { useEffect, useMemo, useRef, useState } from "react";
+// - 결과를 확정하는 표현·승률 숫자가 없다(절대 규칙 2). AI 답변에는 AI_NOTICE, 규칙 판독에는 READER_NOTICE를 붙인다.
+// - 화면 이동은 메모리 스택(stack). 화면의 '돌아가기'와 Android 뒤로 가기 키가 같은 스택을 쓴다.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AI_NOTICE } from "@/lib/api/respond";
 import { CATEGORIES, CATEGORY_GROUPS, type CategoryKey } from "@/lib/procedure/categories";
 import { hasTimeline, procedurePlan } from "@/lib/procedure/policy";
@@ -13,6 +15,7 @@ import icon from "@/public/icons/icon-192.png?url";
 import judge from "@/public/mascot/hamzzi-judge.webp?url";
 import thinking from "@/public/mascot/moods/thinking-8c805b60.webp?url";
 import done from "@/public/mascot/moods/done-b4aad7cd.webp?url";
+import { ABOUT_TABS, AboutScreen } from "./About";
 import {
   TIER_LABEL,
   analyze,
@@ -21,37 +24,87 @@ import {
   errorText,
   getQuota,
   probe,
+  sendFeedback,
   type Analyzed,
   type ApiError,
   type Quota,
   type Tier,
 } from "./api";
+import { AttachScreen, DeepScreen } from "./Ask";
+import { AssistantScreen, AssistantsScreen } from "./Assistants";
+import { isSignedIn, onLoginChange, startLogin } from "./auth";
 import { CommunityScreen, PostScreen } from "./Community";
 import { CaseScreen, ExploreScreen } from "./Explore";
 import { DocScreen, GuideScreen, TrackScreen } from "./Guide";
 import { EXAMPLES, categoryOfExample, exampleOf, nearestExamples } from "./library";
+import { MattersScreen } from "./Matters";
 import { BotScreen, MeScreen } from "./Me";
+import { bindBackButton, bindKeyboard } from "./native";
 import { tabOf, type Ctx, type Net, type Screen, type TabKey } from "./nav";
 import { useOnline } from "./online";
+import { STORE_URL, checkUpdate, type UpdateState } from "./update";
 import { Divider, Icon, Laurel, Pediment } from "./ornament";
-import { AnswerView, Eyebrow, Notice, Out, PlanView, Sheet } from "./ui";
+import { AnswerView, Eyebrow, Feedback, Notice, Out, PlanView, Sheet, Toast } from "./ui";
+import { DeepMapView, GuideView, MaterialsView, SidePicker } from "./views";
 
-const MAX_CHARS = 1200;
+/** 질문창 글자 수. 더 긴 사연은 DeepSearch 양식(칸 나눠 쓰기)이나 서류 분석으로 */
+const MAX_CHARS = 2000;
 
-const TABS: { key: TabKey; label: string; icon: Parameters<typeof Icon>[0]["name"]; to: Screen }[] =
-  [
-    { key: "home", label: "법정", icon: "temple", to: { name: "home" } },
-    { key: "explore", label: "판례·법령", icon: "scroll", to: { name: "explore" } },
-    { key: "guide", label: "절차·서식", icon: "column", to: { name: "guide" } },
-    { key: "community", label: "광장", icon: "agora", to: { name: "community" } },
-    { key: "me", label: "내 정보", icon: "wreath", to: { name: "me" } },
-  ];
+type IconName = Parameters<typeof Icon>[0]["name"];
+
+const TABS: { key: TabKey; label: string; icon: IconName; to: Screen }[] = [
+  { key: "home", label: "법정", icon: "temple", to: { name: "home" } },
+  { key: "explore", label: "판례·법령", icon: "scroll", to: { name: "explore" } },
+  { key: "guide", label: "절차·서식", icon: "column", to: { name: "guide" } },
+  { key: "community", label: "광장", icon: "agora", to: { name: "community" } },
+  { key: "me", label: "내 정보", icon: "wreath", to: { name: "me" } },
+];
+
+const MENU: { label: string; hint: string; icon: IconName; to: Screen }[] = [
+  { label: "질문하기", hint: "AI 답변·규칙 판독", icon: "temple", to: { name: "home" } },
+  {
+    label: "DeepSearch",
+    hint: "사연을 칸에 나눠 깊게 묻기",
+    icon: "spark",
+    to: { name: "deep", tier: "max", category: null },
+  },
+  {
+    label: "사진·서류 붙이기",
+    hint: "자료 첨부·서류 분석",
+    icon: "scroll",
+    to: { name: "attach", tier: "max", category: null, question: "" },
+  },
+  {
+    label: "전문 에이전트",
+    hint: "내집마련·고소미·중고천국",
+    icon: "chat",
+    to: { name: "assistants" },
+  },
+  {
+    label: "사건 진행",
+    hint: "내 사건 자료·쟁점을 한곳에 (로그인)",
+    icon: "column",
+    to: { name: "matters" },
+  },
+  { label: "판례·법령", hint: "판례·조문·결정문 찾기", icon: "scroll", to: { name: "explore" } },
+  { label: "절차·서식", hint: "분야별 절차와 문서 작성", icon: "column", to: { name: "guide" } },
+  { label: "광장", hint: "의견·경험 나누기", icon: "agora", to: { name: "community" } },
+  { label: "내 정보", hint: "로그인·글자 크기·햄찌 안내", icon: "wreath", to: { name: "me" } },
+];
+
+const statusText = (s: Net) =>
+  s === "live" ? "실시간 연결" : s === "checking" ? "연결 확인 중" : "기기 안 자료";
 
 export function App() {
   const online = useOnline();
   const [net, setNet] = useState<Net>("checking");
-  const [screen, setScreen] = useState<Screen>({ name: "home" });
+  // 이동 기록 (메모리). 맨 끝이 지금 화면
+  const [stack, setStack] = useState<Screen[]>([{ name: "home" }]);
+  const screen = stack[stack.length - 1];
   const [draft, setDraft] = useState("");
+  const [signedIn, setSignedIn] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -65,11 +118,84 @@ export function App() {
   }, [online]);
 
   const state: Net = online ? net : "preview";
-  const go = (s: Screen) => {
-    setScreen(s);
+
+  // 새 버전·업데이트 필요 안내 (docs/08 3.4). 웹의 /app-status.json이 정한다
+  const [update, setUpdate] = useState<UpdateState>(null);
+  const [hideUpdate, setHideUpdate] = useState(false);
+  useEffect(() => {
+    if (state !== "live") return;
+    let on = true;
+    void checkUpdate().then((u) => on && setUpdate(u));
+    return () => {
+      on = false;
+    };
+  }, [state]);
+
+  // 로그인 상태는 서버(GET /me/quota)가 정한다. 앱 로그인이 끝나면 바뀐 값을 받는다
+  useEffect(() => {
+    if (state !== "live") return;
+    let on = true;
+    void isSignedIn().then((v) => {
+      if (on && v !== null) setSignedIn(v);
+    });
+    const off = onLoginChange((v) => setSignedIn(v));
+    return () => {
+      on = false;
+      off();
+    };
+  }, [state]);
+
+  const flash = useCallback((text: string) => {
+    setToast(text);
+    setTimeout(() => setToast((t) => (t === text ? null : t)), 2200);
+  }, []);
+
+  const go = useCallback((s: Screen) => {
+    setStack((st) => {
+      if (s.name === "home") return [s];
+      // 탭 첫 화면으로 가면 기록을 홈부터 다시 시작한다 (뒤로 가기가 탭 사이를 헤매지 않게)
+      if (TABS.some((t) => t.to.name === s.name)) return [{ name: "home" }, s];
+      return [...st, s].slice(-30);
+    });
     window.scrollTo(0, 0);
-  };
-  const ctx: Ctx = { net: state, online, go };
+  }, []);
+  const back = useCallback(() => {
+    setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+    window.scrollTo(0, 0);
+  }, []);
+  const login = useCallback(() => {
+    void startLogin().then((ok) => {
+      if (ok) {
+        setSignedIn(true);
+        flash("로그인했어요");
+      }
+    });
+  }, [flash]);
+
+  // Android 뒤로 가기 키: 창 닫기 → 이전 화면 → 홈에서 두 번 눌러 닫기. 키보드가 열리면 아래 탭을 숨긴다
+  const depth = useRef(1);
+  useEffect(() => {
+    depth.current = stack.length;
+  }, [stack.length]);
+  useEffect(() => {
+    let offBack: (() => void) | undefined;
+    let offKb: (() => void) | undefined;
+    void bindBackButton(
+      () => {
+        if (depth.current <= 1) return false;
+        back();
+        return true;
+      },
+      () => flash("한 번 더 누르면 앱이 닫혀요"),
+    ).then((f) => (offBack = f));
+    void bindKeyboard().then((f) => (offKb = f));
+    return () => {
+      offBack?.();
+      offKb?.();
+    };
+  }, [back, flash]);
+
+  const ctx: Ctx = { net: state, online, signedIn, go, back, login };
   const tab = tabOf(screen);
 
   return (
@@ -84,36 +210,73 @@ export function App() {
         <span>HAMZZI COURT</span>
       </div>
 
-      <header className="top">
-        <button className="brand" onClick={() => go({ name: "home" })} aria-label="처음 화면">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={icon} alt="" width={40} height={40} />
-          <span>
-            <b>햄찌법원</b>
-            <i>HAMZZI COURT</i>
-          </span>
-        </button>
-        <span className={`status ${state}`} title="서버 연결 상태">
-          <i />
-          {state === "live"
-            ? "실시간 연결"
-            : state === "checking"
-              ? "연결 확인 중"
-              : "기기 안 자료"}
-        </span>
-      </header>
-      <div className="meander" aria-hidden="true" />
+      {/* 머리와 무늬 띠를 한 덩어리로 붙인다 — 글자 크기가 커져 머리가 높아져도 띠가 가려지지 않게 */}
+      <div className="chrome">
+        <header className="top">
+          <button className="brand" onClick={() => go({ name: "home" })} aria-label="처음 화면">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={icon} alt="" width={40} height={40} />
+            <span>
+              <b>햄찌법원</b>
+              <i>HAMZZI COURT</i>
+            </span>
+          </button>
+          <div className="top-right">
+            <span className={`status ${state}`} title="서버 연결 상태" role="status">
+              <i />
+              <span className="label">{statusText(state)}</span>
+            </span>
+            <button className="iconbtn" aria-label="전체 메뉴" onClick={() => setMenu(true)}>
+              <span className="burger" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+          </div>
+        </header>
+        <div className="meander" aria-hidden="true" />
+      </div>
 
       <main>
+        {update && !(update.kind === "available" && hideUpdate) && (
+          <section className="webcall" role="status">
+            <div>
+              <b>{update.kind === "required" ? "앱 업데이트가 필요해요" : "새 버전이 있어요"}</b>
+              <p>
+                {update.kind === "required"
+                  ? `서버가 바뀌어 이 버전에서는 일부 기능이 맞지 않을 수 있어요. ${update.versionName}으로 업데이트해 주세요.`
+                  : `${update.versionName} 버전을 Play 스토어에서 받을 수 있어요.`}
+              </p>
+            </div>
+            <Out href={STORE_URL} online={online} className="primary sm">
+              업데이트
+            </Out>
+            {update.kind === "available" && (
+              <button className="textbtn" onClick={() => setHideUpdate(true)}>
+                닫기
+              </button>
+            )}
+          </section>
+        )}
         {screen.name === "home" && <Home ctx={ctx} draft={draft} setDraft={setDraft} />}
-        {screen.name === "read" && <ReadScreen key={screen.question} ctx={ctx} screen={screen} />}
-        {screen.name === "example" && (
-          <ExampleScreen ctx={ctx} id={screen.id} onBack={() => go(screen.back)} />
+        {screen.name === "read" && (
+          <ReadScreen key={`${stack.length}:${screen.question}`} ctx={ctx} screen={screen} />
         )}
+        {screen.name === "deep" && (
+          <DeepScreen ctx={ctx} tier={screen.tier} category={screen.category} />
+        )}
+        {screen.name === "attach" && (
+          <AttachScreen
+            ctx={ctx}
+            tier={screen.tier}
+            category={screen.category}
+            question={screen.question}
+          />
+        )}
+        {screen.name === "example" && <ExampleScreen key={screen.id} ctx={ctx} id={screen.id} />}
         {screen.name === "explore" && <ExploreScreen ctx={ctx} />}
-        {screen.name === "case" && (
-          <CaseScreen ctx={ctx} caseRef={screen.ref} onBack={() => go(screen.back)} />
-        )}
+        {screen.name === "case" && <CaseScreen ctx={ctx} caseRef={screen.ref} onBack={back} />}
         {screen.name === "guide" && <GuideScreen ctx={ctx} />}
         {screen.name === "track" && <TrackScreen ctx={ctx} category={screen.category} />}
         {screen.name === "doc" && <DocScreen ctx={ctx} kind={screen.kind} />}
@@ -121,6 +284,14 @@ export function App() {
         {screen.name === "post" && <PostScreen ctx={ctx} id={screen.id} />}
         {screen.name === "me" && <MeScreen ctx={ctx} />}
         {screen.name === "bot" && <BotScreen ctx={ctx} />}
+        {screen.name === "about" && <AboutScreen ctx={ctx} page={screen.page} />}
+        {screen.name === "assistants" && <AssistantsScreen ctx={ctx} />}
+        {screen.name === "assistant" && (
+          <AssistantScreen key={screen.id} ctx={ctx} id={screen.id} onBack={back} />
+        )}
+        {screen.name === "matters" && (
+          <MattersScreen ctx={ctx} signedIn={signedIn} onLogin={login} />
+        )}
       </main>
 
       <nav className="tabs" aria-label="주요 메뉴">
@@ -136,6 +307,61 @@ export function App() {
           </button>
         ))}
       </nav>
+
+      {menu && (
+        <Sheet title="메뉴" onClose={() => setMenu(false)}>
+          <nav className="menu" aria-label="전체 메뉴">
+            {MENU.map((m) => (
+              <button
+                key={m.label}
+                onClick={() => {
+                  setMenu(false);
+                  go(m.to);
+                }}
+              >
+                <Icon name={m.icon} size={18} />
+                <span>
+                  <b>{m.label}</b>
+                  <i>{m.hint}</i>
+                </span>
+              </button>
+            ))}
+          </nav>
+          <div className="chips wrap">
+            {ABOUT_TABS.map((a) => (
+              <button
+                key={a.key}
+                onClick={() => {
+                  setMenu(false);
+                  go({ name: "about", page: a.key });
+                }}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <div className="row gap wrap">
+            {state === "live" && !signedIn && (
+              <button
+                className="primary sm"
+                onClick={() => {
+                  setMenu(false);
+                  login();
+                }}
+              >
+                Google로 로그인
+              </button>
+            )}
+            <Out href={`${WEB_URL}/privacy`} online={online}>
+              개인정보처리방침
+            </Out>
+            <Out href={`${WEB_URL}/terms`} online={online}>
+              이용약관
+            </Out>
+          </div>
+        </Sheet>
+      )}
+      <Toast text={toast} />
     </div>
   );
 }
@@ -168,7 +394,7 @@ function Home({
     return () => {
       on = false;
     };
-  }, [live]);
+  }, [live, ctx.signedIn]);
 
   const cat = category ? CATEGORIES[category] : null;
   // Pro Max는 로그인해야 쓴다 (DEC-078, 서버도 비로그인 요청은 Pro로 답한다) — 비로그인이면 잠그고 Pro로 보낸다.
@@ -206,8 +432,8 @@ function Home({
           <img className="judge" src={judge} alt="햄찌 판사" width={132} height={132} />
           <h1>무슨 일이 있었나요?</h1>
           <p>
-            있었던 일을 적으면 법령과 판례를 찾아 근거와 함께 정리해 드려요. 절차와 준비할 것도 함께
-            보여 드려요.
+            있었던 일을 적으면 법령과 판례를 찾아 근거와 함께 무료로 상담해 드려요. 절차와 준비할
+            것도 함께 보여 드려요.
           </p>
         </div>
       </section>
@@ -277,14 +503,29 @@ function Home({
                 <span>{guest && t === "max" ? "로그인하면 써요" : TIER_LABEL[t].hint}</span>
               </button>
             ))}
+          </div>
+        )}
+        {mode === "ai" && (
+          <div className="extras">
             <button
               role="switch"
               aria-checked={deep}
               className={`deep ${deep ? "on" : ""}`}
               onClick={() => setDeep(!deep)}
             >
-              <b>DeepSearch</b>
-              <span>{deep ? "켜짐" : "여러 쟁점"}</span>
+              <Icon name="spark" size={16} />
+              <span>
+                <b>DeepSearch</b> {deep ? "켜짐" : "여러 쟁점을 깊게"}
+              </span>
+            </button>
+            <button className="ghost sm" onClick={() => ctx.go({ name: "deep", tier, category })}>
+              칸에 나눠 쓰기
+            </button>
+            <button
+              className="ghost sm"
+              onClick={() => ctx.go({ name: "attach", tier, category, question: draft })}
+            >
+              사진·서류 붙이기
             </button>
           </div>
         )}
@@ -327,7 +568,7 @@ function Home({
       <section>
         <Eyebrow>분야로 시작하기</Eyebrow>
         <h2 className="h">어떤 일인가요?</h2>
-        <div className="chips" role="tablist" aria-label="분야 묶음">
+        <div className="chips scrollx" role="tablist" aria-label="분야 묶음">
           {CATEGORY_GROUPS.map((g) => (
             <button
               key={g.key}
@@ -369,9 +610,12 @@ function Home({
               <button
                 key={e.id}
                 className="excard"
-                onClick={() => ctx.go({ name: "example", id: e.id, back: { name: "home" } })}
+                onClick={() => ctx.go({ name: "example", id: e.id })}
               >
-                <em>{k ? CATEGORIES[k].label : "예시"}</em>
+                <em>
+                  {k ? CATEGORIES[k].label : "예시"}
+                  {e.sides && e.sides.length > 1 ? ` · ${e.sides.length}쪽에서 보기` : ""}
+                </em>
                 <span>{e.question}</span>
                 <i>
                   근거 법령 {e.result.articles.filter((a) => a.used).length} · 판례{" "}
@@ -389,6 +633,21 @@ function Home({
         <Eyebrow>둘러보기</Eyebrow>
         <h2 className="h">햄찌법원에서 할 수 있는 일</h2>
         <div className="doors">
+          <button onClick={() => ctx.go({ name: "assistants" })}>
+            <Icon name="chat" />
+            <b>전문 에이전트</b>
+            <span>내집마련·고소미·중고천국</span>
+          </button>
+          <button onClick={() => ctx.go({ name: "attach", tier, category, question: "" })}>
+            <Icon name="scroll" />
+            <b>서류 분석</b>
+            <span>사진·PDF를 읽어 정리</span>
+          </button>
+          <button onClick={() => ctx.go({ name: "matters" })}>
+            <Icon name="column" />
+            <b>사건 진행</b>
+            <span>내 사건 자료·쟁점 정리</span>
+          </button>
           <button onClick={() => ctx.go({ name: "explore" })}>
             <Icon name="scroll" />
             <b>판례·법령 탐색</b>
@@ -397,12 +656,7 @@ function Home({
           <button onClick={() => ctx.go({ name: "guide" })}>
             <Icon name="column" />
             <b>절차와 서식</b>
-            <span>분야별 절차 순서, 공식 서식</span>
-          </button>
-          <button onClick={() => ctx.go({ name: "community" })}>
-            <Icon name="agora" />
-            <b>광장</b>
-            <span>의견·경험을 나누고 씨앗 모으기</span>
+            <span>분야별 절차 순서, 문서 작성</span>
           </button>
           <button onClick={() => ctx.go({ name: "bot" })}>
             <Icon name="chat" />
@@ -448,7 +702,10 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
   // 분석은 한 번만 부른다 (재시도 없음). 진행 표시는 기다리는 동안의 안내일 뿐 서버 단계와 맞물리지 않는다
   const run = async (consent: boolean) => {
     setAi({ kind: "loading", step: 0 });
-    const created = await createInquiry(screen.question, consent);
+    // 자료 첨부·서류 분석에서 온 질문은 그 화면에서 민감정보 처리 동의를 이미 받았다
+    const created = await createInquiry(screen.question, consent || !!screen.consented, {
+      materials: screen.materials,
+    });
     if (!created.ok) {
       if (created.error.code === "CONSENT_REQUIRED") return setAi({ kind: "consent" });
       return setAi({ kind: "error", error: created.error });
@@ -497,7 +754,7 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
       <section className="card">
         <h1>조금 더 적어 주세요</h1>
         <p className="muted">무슨 일이 있었는지 한두 문장으로 적어 주시면 정리할 수 있어요.</p>
-        <button className="primary" onClick={() => ctx.go({ name: "home" })}>
+        <button className="primary" onClick={ctx.back}>
           질문 고치기
         </button>
       </section>
@@ -521,13 +778,16 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
 
   return (
     <>
-      <button className="backlink" onClick={() => ctx.go({ name: "home" })}>
+      <button className="backlink" onClick={ctx.back}>
         <Icon name="back" size={16} /> 질문 고치기
       </button>
 
       <section className="quote">
-        <Eyebrow>내 질문 (가린 문장)</Eyebrow>
-        <p>{r.masked}</p>
+        <Eyebrow>
+          내 질문 (가린 문장){screen.deep ? " · DeepSearch" : ""}
+          {screen.materials?.length ? ` · 자료 ${screen.materials.length}개` : ""}
+        </Eyebrow>
+        <p className="prewrap">{r.masked}</p>
       </section>
 
       {r.urgent && <div className="urgent">{r.notes[0]}</div>}
@@ -588,11 +848,12 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
               <p role="alert" className="warn">
                 {errorText(ai.error)}
               </p>
-              {ai.error.code === "LOGIN_REQUIRED" && (
-                <Out href={`${WEB_URL}/me`} online={ctx.online}>
-                  웹에서 Google로 로그인하기
-                </Out>
-              )}
+              {(ai.error.code === "LOGIN_REQUIRED" || ai.error.code === "UNAUTHENTICATED") &&
+                !ctx.signedIn && (
+                  <button className="primary sm" onClick={ctx.login}>
+                    Google로 로그인
+                  </button>
+                )}
               <p className="muted small">아래 규칙 판독은 그대로 볼 수 있어요.</p>
             </>
           )}
@@ -604,10 +865,14 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
                 {aiResult.mode === "search_only" ? " · AI 답변 없이 검색 결과만" : ""}
               </Notice>
               <AnswerView result={aiResult} online={ctx.online} />
+              {ai.kind === "done" && <Feedback resultId={ai.data.resultId} send={sendFeedback} />}
             </>
           )}
         </section>
       )}
+
+      {aiResult && <DeepMapView result={aiResult} />}
+      {aiResult && <MaterialsView result={aiResult} />}
 
       <section className="card lead">
         <Eyebrow>규칙 판독 · {READER_NOTICE}</Eyebrow>
@@ -681,7 +946,7 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
             <button
               key={e.id}
               className="listbtn"
-              onClick={() => ctx.go({ name: "example", id: e.id, back: screen })}
+              onClick={() => ctx.go({ name: "example", id: e.id })}
             >
               {e.question}
               <Icon name="arrow" size={16} />
@@ -734,21 +999,49 @@ function ReadScreen({ ctx, screen }: { ctx: Ctx; screen: Extract<Screen, { name:
   );
 }
 
-// ── 예시 답변 ──────────────────────────────────────────────
-function ExampleScreen({ ctx, id, onBack }: { ctx: Ctx; id: string; onBack: () => void }) {
+// ── 예시 답변 (쪽별 예시 DEC-059: 원고·피고 등 쪽마다 요약 질문·자세한 상황·답변·문서 작성 안내) ──
+function ExampleScreen({ ctx, id }: { ctx: Ctx; id: string }) {
   const e = exampleOf(id);
+  const [active, setActive] = useState(0);
+  const [showContext, setShowContext] = useState(false);
   if (!e) return null;
   const k = categoryOfExample(e.id);
-  const plan = procedurePlan(e.result, e.question, k);
+  const sides = e.sides ?? [];
+  const side = sides[active] ?? null;
+  const result = side ? side.result : e.result;
+  const question = side ? side.question : e.question;
+  const plan = procedurePlan(result, question, k);
   return (
     <>
-      <button className="backlink" onClick={onBack}>
+      <button className="backlink" onClick={ctx.back}>
         <Icon name="back" size={16} /> 돌아가기
       </button>
       <section className="quote">
         <Eyebrow>예시 질문{k ? ` · ${CATEGORIES[k].label}` : ""}</Eyebrow>
-        <p>{e.question}</p>
+        <p>{question}</p>
+        {side?.context && (
+          <>
+            <button
+              className="textbtn"
+              aria-expanded={showContext}
+              onClick={() => setShowContext(!showContext)}
+            >
+              {showContext ? "자세한 상황 접기" : "자세한 상황 보기"}
+            </button>
+            {showContext && <p className="muted small prewrap">{side.context}</p>}
+          </>
+        )}
       </section>
+      {sides.length > 1 && (
+        <SidePicker
+          sides={sides}
+          active={active}
+          onPick={(i) => {
+            setActive(i);
+            setShowContext(false);
+          }}
+        />
+      )}
       <section className="card ai">
         <div className="card-head">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -758,9 +1051,14 @@ function ExampleScreen({ ctx, id, onBack }: { ctx: Ctx; id: string; onBack: () =
             <h2>미리 검증해 둔 답변</h2>
           </div>
         </div>
-        <Notice>{AI_NOTICE} · 만든 시점의 법령·판례 기준</Notice>
-        <AnswerView result={e.result} online={ctx.online} />
+        <Notice>
+          {AI_NOTICE} · {sides.length > 0 ? "AI가 지어낸 가상 사연" : "직접 쓴 가상 사연"} · 만든
+          시점의 법령·판례 기준
+        </Notice>
+        <AnswerView key={active} result={result} online={ctx.online} />
       </section>
+      <DeepMapView result={result} />
+      {side?.guide && <GuideView guide={side.guide} />}
       <PlanView plan={plan} online={ctx.online} />
       <button className="primary block" onClick={() => ctx.go({ name: "home" })}>
         내 상황으로 질문하기
