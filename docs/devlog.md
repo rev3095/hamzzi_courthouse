@@ -1,6 +1,6 @@
 # devlog — 햄찌법원 개발 아카이브
 
-2026-10-18 ~ 2026-12-03 동안 세션 28개가 남긴 작업 기록 567건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
+2026-10-18 ~ 2026-12-03 동안 세션 28개가 남긴 작업 기록 571건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
 
 - 디자인 버전(검색·필터·세션 트리·커밋 색인): [`docs/devlog/index.html`](devlog/index.html) — 그림·데이터를 모두 담은 한 파일이라 이 파일만 내려받아 어느 PC에서나 브라우저로 열 수 있다(글꼴은 인터넷 연결 시 Google Fonts).
 - Claude Code 섹션(VS Code 세션의 답변 전문, 최신순): [`docs/devlog/claude-code.md`](devlog/claude-code.md) — `scripts/build_devlog_claude_code.py`로 만든다.
@@ -54,10 +54,10 @@
     검색의 '물어보기'를 누르면 Haiku가 검색어 맥락을 해석해 국내·국외 법령을 다시 찾고 요약·구조도·성립 조건·사례를 보이며, 법령 화면은 원문 대신 요약·사례·구조도·성립 요건·법령에 어긋나지 않는 대안을 먼저 보이고, 검색으로 생성된 결과는 저장해 재사용한다(DEC-076). 세션 보고 기준.
   - **기능·User Flow·UI/UX 전면 개정 — 화면 방식 고르기** — Claude Desktop · 2026-11-30 ~ 2026-12-03 · 기록 1건 · PR 78  
     기존 화면은 그대로 두고, 같은 서비스를 다른 화면 틀(리뉴얼 베타)로 고를 수 있게 뼈대를 만든 뒤 리뉴얼 설계·구현 세션을 시작한다. 세션 보고 기준.
-    - **리뉴얼(베타) 화면 설계·구현** — Claude Desktop · 2026-12-03 · 기록 6건 · PR 79, 80, 81, 82, 83  
+    - **리뉴얼(베타) 화면 설계·구현** — Claude Desktop · 2026-12-03 · 기록 7건 · PR 79, 80, 81, 82, 83, 85  
       대화창 없이 민사·형사와 원고·피고를 고르면 사실관계·시간축·쟁점·대응·문서 작성으로 이어지는 리뉴얼 화면과 비로그인 체험(DEC-077), 예시 사건, 문서 중심 화면. 세션 보고·커밋 기준.
-  - **공개 전 점검 (P10)** — Claude Desktop · 2026-12-03 · 기록 5건 · PR 84  
-    돈이 들지 않는 검사만으로 공개 전에 절대 규칙 전체·보안·무료 모드 E2E·모바일·배포 사이트를 점검하고, 고칠 수 있는 것은 고쳐 올린다.
+  - **공개 전 점검 (P10)** — Claude Desktop · 2026-12-03 · 기록 8건 · PR 84, 87  
+    돈이 들지 않는 검사만으로 공개 전에 절대 규칙 전체·보안·무료 모드 E2E·모바일·배포 사이트를 점검하고, 고칠 수 있는 것은 고쳐 올린다. 점검에서 남은 비용·횟수 상한 항목은 사용자 결정 뒤 따로 올린다(DEC-078).
 - **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)** — VS Code · 2026-11-18 ~ 2026-11-20 · 기록 71건  
   VS Code에서 시작해 lexdiff 기능 범위의 판례·법령 탐색을 독자 구현하고, 문서 작성 검증, 답변 단계 선택, DeepSearch, 예시 답변 확대, 질문 해석 라벨링까지 이어 간 개발 세션.
 - **서류 이미지 분석·사건 진행 (VS Code)** — VS Code (Claude Code) · 2026-11-24 · 기록 11건  
@@ -88,6 +88,7 @@
 - `05:17` **[수정] 리뉴얼 문서 편집기에서 본인 입금 계좌 줄 빼기 (PR 81)** — 리뉴얼 문서 편집기가 임금 서식의 본인 입금 계좌 줄도 싣지 않는다(입금 계좌는 받지 않는다는 규칙과 맞춤). 05:28 병합. 커밋 기준. ([`e851bca`](https://github.com/rev3095/hamzzi_courthouse/commit/e851bca), F-007)
 - `05:26` **[feature] 리뉴얼 예시 사건 10건 — 비로그인에서 바로 열기 (PR 82)** — 리뉴얼 화면에서 로그인 없이 바로 열어 볼 수 있는 예시 사건 10건을 넣었다. 05:28 병합(dcb4b89). 커밋·세션 보고 기준. ([`d192289`](https://github.com/rev3095/hamzzi_courthouse/commit/d192289), [`dcb4b89`](https://github.com/rev3095/hamzzi_courthouse/commit/dcb4b89), F-016)
 - `05:38` **[feature] 리뉴얼 화면을 문서 중심으로 — 편집기·받은 서류가 주 화면 (PR 83)** — 리뉴얼 화면을 문서 편집기와 받은 서류가 주 화면이 되게 다시 짰다. 05:41 병합(87139d4). 커밋·세션 보고 기준. ([`d5fc412`](https://github.com/rev3095/hamzzi_courthouse/commit/d5fc412), [`87139d4`](https://github.com/rev3095/hamzzi_courthouse/commit/87139d4), F-016)
+- `05:55` **[수정] 리뉴얼 정리판이 다른 쟁점에 붙지 않게 · 피고 문서 칸 이름 (PR 85)** — 사건 정리판(예상 반론·대응)은 쟁점을 번호로 가리키는데 정리판은 브라우저에, 쟁점은 계정에 있어 쟁점을 다시 정리하면 같은 번호가 다른 쟁점을 가리켰다. 정리판을 받을 때의 쟁점 id를 함께 기억하고 같은 자리에 있을 때만 정리판을 쓴다(lib/renewal/plan-fit.ts). 맞지 않으면 정리판을 빼고 한 줄로 알린다. 피고 쪽 문서 칸 이름은 '받은 서류·자료'로. 서버·API는 바꾸지 않았다. 세션 PR 본문 기준. ([`8f0098c`](https://github.com/rev3095/hamzzi_courthouse/commit/8f0098c), [`0f5e599`](https://github.com/rev3095/hamzzi_courthouse/commit/0f5e599), F-016)
 
 ##### ↳ 공개 전 점검 (P10)
 
@@ -96,6 +97,9 @@
 - `05:25` **[문제] legal-reviewer·보안 검토 지적** — legal-reviewer 확정 위반 4건: ① 비로그인 체험 읽기의 남용 검사가 파일 확장자에 기대어 건너뛸 수 있음(규칙 9) ② 개인정보처리방침에 비로그인 체험이 없음 ③ 처리방침 안에서 검색어 저장 설명이 서로 다름(규칙 4) ④ 안내 챗봇·기능 가이드에 체험 안내 없음. 의심: 검색 답 가상 사례가 '실제 사례·판례' 안에 보임, 저장한 검색 답을 다시 거르지 않음, 체험 쟁점 정리의 횟수 차감이 동시 요청에 느슨함 등. 보안 검토: 식별자 바꿔치기·비밀값 노출·XSS·열린 리다이렉트는 찾지 못했고, 보안 헤더 없음·IPv6 주소 바꾸기로 IP 상한 피하기·문서 글 꺼내기 크기 상한 없음과, 비용·한도 정책에 걸린 항목(사용자 결정 필요)을 보고받았다.
 - `05:55` **[수정] 공개 전 점검 수정 (PR 84)** — 보안: 기본 보안 헤더(틀 안에 넣기 금지·nosniff·Referrer-Policy·Permissions-Policy·HSTS, E2E로 확인), IP 상한을 IPv6 /64 단위로, 취약 하위 의존성 overrides(14건 → 1건), 문서 글 꺼내기 크기·순환 상한. 절대 규칙: 체험 읽기는 모든 글에 남용 검사(문서 글은 문서 기준·경고 없음, 직접 적은 글은 질문 기준), 체험 쟁점 정리는 차감에서 한도를 넘으면 결과를 내보내지 않음, 처리방침·안내 문안에 비로그인 체험과 검색어 저장을 실제 처리대로, 검색 답 가상 사례를 별도 묶음으로, 저장한 검색 답도 다시 거르기. E2E 기대값 갱신. legal-reviewer 재검토: 확정 위반 없음, 회귀 1건(증거만 붙인 요청이 반복으로 막힘)과 권고를 반영. 단위 테스트 2,447개·eslint·typecheck·docs:check·빌드·E2E 23개 통과. ([`27522c3`](https://github.com/rev3095/hamzzi_courthouse/commit/27522c3), [`137cf99`](https://github.com/rev3095/hamzzi_courthouse/commit/137cf99), [`b1ca5c5`](https://github.com/rev3095/hamzzi_courthouse/commit/b1ca5c5), [`5d0b700`](https://github.com/rev3095/hamzzi_courthouse/commit/5d0b700), [`49749a8`](https://github.com/rev3095/hamzzi_courthouse/commit/49749a8), F-007, F-016, F-003)
 - `06:25` **[확인] PR 84 병합·배포 확인** — 사용자 승인으로 PR 84를 main에 병합했다(f50fb9e). CI 통과, Vercel 운영 배포 완료. 배포본 응답에서 보안 헤더(X-Frame-Options·frame-ancestors·nosniff·Referrer-Policy·Permissions-Policy·HSTS)가 붙는 것과 개인정보처리방침의 비로그인 체험 문단을 확인했다. 유료 호출은 하지 않았다. ([`f50fb9e`](https://github.com/rev3095/hamzzi_courthouse/commit/f50fb9e))
+- `06:40` **[결정] 비용·횟수 상한 보강 — 권장안대로 (DEC-078)** — 공개 전 점검에서 남긴 비용·한도 항목 세 가지를 권장안대로 진행하기로 했다: 주간 예산은 실제로 쓴 금액만 차감하고 Pro Max는 로그인 사용자만, 기업 조사는 계정마다 하루 횟수 상한, 질문 초안 만들기는 시간당 상한을 두고 약관에 적는다. 따로 PR로 올린다. (DEC-078)
+- `07:23` **[구현] 비용·횟수 상한 보강 (PR 87, DEC-078)** — 주간 예산: 호출 전에 단계 상한을 잡고 답변 뒤 실제 쓴 금액과의 차액을 돌려준다(기간 예산에 쓰던 DB 함수를 주간 통에도 사용, 마이그레이션 없음). Pro Max는 로그인 사용자·관리자 모드만 — 비로그인이 보내면 서버가 Pro로 답하고 웹 질문창·앱은 잠가 보인다. 기업 조사는 계정마다 하루 5회(무료 모드에서는 세지 않음), 질문 초안 만들기는 1시간 60회(비로그인은 같은 네트워크, 로그인은 계정 기준). 서류·자료 판독과 법령 쉬운 설명이 오류로 끝나면 잡아 둔 금액을 쓴 것으로 치고, 쟁점 정리가 거절로 끝나면 실제 쓴 금액만 뺀다. 이용약관·개인정보처리방침(횟수 기록 보관 8일로 정정)·안내 챗봇·기능 가이드·CLAUDE.md·API 문서를 함께 고쳤다. 기업 조사의 건당 금액 상한은 넣지 않았다 — 한 호출 안에서 도구가 돌아 도중에 끊을 수 없다. legal-reviewer 두 차례: 막을 위반 없음, 권고 반영. 단위 테스트 2,458개·typecheck·eslint·docs:check·빌드 통과, 무료 모드 E2E 23개는 검토 보완 전 실행. 유료 호출 없음. ([`6204192`](https://github.com/rev3095/hamzzi_courthouse/commit/6204192), F-001, F-016, DEC-078)
+- `20:25` **[확인] PR 87 병합·배포 확인** — 사용자 승인으로 PR 87을 main에 병합했다(39d9e4d). CI 통과. Vercel 운영 배포 완료 — 상태 점검 응답의 버전이 39d9e4d이고, 배포본 이용약관에 Pro Max 로그인 전용·질문 보내기 1시간 60번·기업 조사 하루 5번 문단이, 개인정보처리방침에 횟수 기록 8일 보관 문단이 보이는 것을 확인했다. 유료 호출과 배포 사이트 실제 질문은 하지 않았다. 앱은 다시 빌드해 올려야 Pro Max 잠금이 보인다(그 전에도 서버는 Pro로 답한다). ([`39d9e4d`](https://github.com/rev3095/hamzzi_courthouse/commit/39d9e4d))
 
 ### 2026-11-30 (월)
 
@@ -1005,6 +1009,7 @@
 | 2026-11-27 | 헤더 '사건' 메뉴 — 진행·정리 고르기, 사건 목록 자동 정리 | 사건 목록은 한 줄 목록과 Haiku 자동 정리(제목·법 분야·한 줄 요약), 홈에 올린 사진은 용도(사건 서류/일반 사진)에 따라 사건 진행 또는 일반 답변으로 보낸다. | DEC-073 |
 | 2026-11-27 | 법령 검색: Haiku 해석·쉬운 설명·결과 저장 재사용 | 검색 '물어보기'는 Haiku가 검색어를 해석해 국내·국외 법령을 다시 찾고 요약·구조도·성립 조건·사례를 보인다. 법령 화면은 쉬운 구조 설명과 대안을 먼저 보이고 원문은 접는다. 검색으로 생성된 결과(개인 데이터 아님)는 저장해 같은 검색에 재사용한다 — 사이트 이용으로 동의, 약관·방침에 안내. | DEC-076 |
 | 2026-12-03 | 리뉴얼(베타) 화면 설계·구현 | 리뉴얼(베타) 화면은 대화창 없이 민사·형사와 원고·피고를 고르는 흐름이고 새 AI 경로 없이 Haiku 고정 경로만 쓴다. 로그인 없이도 체험할 수 있다 — 저장하지 않고, 이름은 '인물 A' 꼴로 바꾸고, 하루 질문 횟수와 남용 검사를 받는다. | DEC-077 |
+| 2026-12-03 | 공개 전 점검 (P10) | 주간 AI 예산은 단계 상한을 먼저 잡고 실제로 쓴 금액만 차감한다. Pro Max는 로그인 사용자만 쓴다(비로그인은 Pro로 답). 기업 조사는 계정마다 하루 5회, 질문 초안 만들기는 1시간 60회까지. | DEC-078 |
 
 ## 결정 로그 (PRD 16.2)
 
@@ -1087,6 +1092,7 @@
 | DEC-075 | 판례 검색·리서치 개선 A~E (2026-11-27 사용자 승인) |
 | DEC-076 | 검색 '물어보기' AI 답 · 법령 화면 구조화 · 목록 순서 · 결과 저장 (2026-11-27 사용자 요청·확정) |
 | DEC-077 | 리뉴얼(베타) 화면 · 비로그인 체험 (2026-12-03 사용자 요청·결정) |
+| DEC-078 | 비용·횟수 상한 보강 (2026-12-03 출시 전 점검 뒤 사용자 승인 — 숫자는 임시값) |
 
 ## 끝까지 확인하지 못한 것
 
@@ -1255,11 +1261,12 @@
 
 **공개 전 점검 (P10)**
 
-- 비용·한도 정책에 걸린 보안 항목(주간 예산 차감 방식, 비로그인 답변 단계, 기업 조사 호출 상한, 질문 초안 만들기 상한)은 사용자 결정 대기.
-- 개인정보처리방침의 보호 책임자·국외 이전·위탁 고지, 이용약관 책임의 한계 절은 '초안 · 법무 검토 전' 상태 — 사용자·자문 변호사 몫.
+- 개인정보처리방침의 보호 책임자·국외 이전·위탁 고지, 이용약관 책임의 한계 절은 '초안 · 법무 검토 전' 상태 — 사용자·자문 변호사 몫. 횟수 기록 보관 기간을 8일로 고친 문단도 함께 볼 대상.
 - 스크립트 CSP(인라인 부팅 스크립트 nonce)는 넣지 않았다 — 틀 금지 등 기본 헤더만.
 - 운영 DB generated_results 마이그레이션 적용, 리뉴얼 유료 실테스트 1회는 사용자 몫으로 남아 있다.
 - 관리자 비밀번호가 필요한 문서 작성 E2E 23개는 돌리지 않았다.
+- 주간 예산: 토요일 09:00 경계를 걸친 호출의 정산과, 분석이 예외로 끝났을 때 잡아 둔 금액이 그대로 남는 점(더 차감되는 쪽)은 고치지 않았다. 주간 카운터가 새 통이라 배포한 주는 새로 센다.
+- DEC-078의 실제 차감·상한 동작은 가짜 모델 단위 테스트로만 확인했고 운영 DB에서 유료 호출로 확인하지 않았다. 앱은 다시 빌드해 올려야 잠금이 보인다.
 
 **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)**
 
@@ -1297,10 +1304,13 @@
 
 ## 커밋 색인
 
-<details><summary>main 커밋 317개 (병합 제외)</summary>
+<details><summary>main 커밋 320개 (병합 제외)</summary>
 
 | 커밋 | 시각 | 제목 |
 |---|---|---|
+| [`6204192`](https://github.com/rev3095/hamzzi_courthouse/commit/6204192) | 2026-12-03 07:23 | feat: F-001 F-016 DEC-078 비용·횟수 상한 보강 — 주간 예산 실제 비용 차감, Pro Max 로그인 전용, 기업 조사·질문 초안 상한 |
+| [`4319ba1`](https://github.com/rev3095/hamzzi_courthouse/commit/4319ba1) | 2026-12-03 05:57 | docs: devlog에 PR 84 병합·배포 확인 반영 (기록 567건) |
+| [`8f0098c`](https://github.com/rev3095/hamzzi_courthouse/commit/8f0098c) | 2026-12-03 05:52 | fix: F-016 리뉴얼 정리판이 다른 쟁점에 붙지 않게 — 쟁점 번호표로 맞춰 보기 |
 | [`67cd6c0`](https://github.com/rev3095/hamzzi_courthouse/commit/67cd6c0) | 2026-12-03 05:52 | docs: devlog에 공개 전 점검(PR 84)·리뉴얼 PR 81~83 반영 (세션 28개, 기록 566건) |
 | [`92c89fd`](https://github.com/rev3095/hamzzi_courthouse/commit/92c89fd) | 2026-12-03 05:46 | fix: F-016 F-003 재검토 반영 — 문서 글은 문서 기준 남용 검사(경고 없음), 증거만 붙인 요청 통과, 저장 검색 답의 분야·뜻 줄 다시 거르기, 처리방침 검색어 저장·체험 문구 |
 | [`d5fc412`](https://github.com/rev3095/hamzzi_courthouse/commit/d5fc412) | 2026-12-03 05:38 | feat: F-016 리뉴얼 화면을 문서 중심으로 — 편집기·받은 서류가 주 화면 |
@@ -1654,7 +1664,7 @@
 - [08. Google Play 배포 (Android 앱)](08_Google_Play_배포.md) — `docs/08_Google_Play_배포.md` · 수정 2026-11-20
 - [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-12-03
 - [햄찌법원 기술 설계 (ARCHITECTURE)](ARCHITECTURE.md) — `docs/ARCHITECTURE.md` · 수정 2026-11-25
-- [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-11-27
+- [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-12-03
 - [햄찌법원 PRD](PRD.md) — `docs/PRD.md` · 수정 2026-12-03
 - [PRD 초안 검토·수정·검증 결과](PRD_review.md) — `docs/PRD_review.md` · 수정 2026-10-19
 
@@ -1677,9 +1687,9 @@
 - [햄찌법원 수집기 (collector)](../collector/README.md) — `collector/README.md` · 수정 2026-10-19
 - [evals — AI 평가셋 (PRD 8.4)](../evals/README.md) — `evals/README.md` · 수정 2026-10-22
 - [복잡한 사연 예시 — 쪽별 답변·문서 작성 절차 (DEC-059, 2026-11-25)](../evals/examples-complex/README.md) — `evals/examples-complex/README.md` · 수정 2026-11-25
-- [lib/ai — AI 오케스트레이터 (F-002, F-006, F-008)](../lib/ai/README.md) — `lib/ai/README.md` · 수정 2026-11-25
+- [lib/ai — AI 오케스트레이터 (F-002, F-006, F-008)](../lib/ai/README.md) — `lib/ai/README.md` · 수정 2026-12-03
 - [lib/api — API 라우트 공통 (docs/API.md 2·3·6절)](../lib/api/README.md) — `lib/api/README.md` · 수정 2026-10-19
-- [lib/assistants — 분야별 비서 (F-018, DEC-057)](../lib/assistants/README.md) — `lib/assistants/README.md` · 수정 2026-11-26
+- [lib/assistants — 분야별 비서 (F-018, DEC-057)](../lib/assistants/README.md) — `lib/assistants/README.md` · 수정 2026-12-03
 - [lib/business — 법인·사업자 공개 정보 조회 (F-015 AC4, DEC-052)](../lib/business/README.md) — `lib/business/README.md` · 수정 2026-11-24
 - [lib/calc — 계산 모듈 (F-014)](../lib/calc/README.md) — `lib/calc/README.md` · 수정 2026-10-19
 - [lib/casefile — 서류 분석 (F-015, DEC-052)](../lib/casefile/README.md) — `lib/casefile/README.md` · 수정 2026-11-26
@@ -1691,7 +1701,7 @@
 - [lib/guide — 햄찌 안내 챗봇 고정 문안 (DEC-030)](../lib/guide/README.md) — `lib/guide/README.md` · 수정 2026-11-26
 - [lib/mascot — 햄찌 판사 상태별 그림 (브랜드 가이드 2.3)](../lib/mascot/README.md) — `lib/mascot/README.md` · 수정 2026-11-26
 - [lib/materials — 자료 첨부 (F-017, DEC-058)](../lib/materials/README.md) — `lib/materials/README.md` · 수정 2026-11-26
-- [lib/matters — 사건 진행 (F-016, DEC-053)](../lib/matters/README.md) — `lib/matters/README.md` · 수정 2026-11-27
+- [lib/matters — 사건 진행 (F-016, DEC-053)](../lib/matters/README.md) — `lib/matters/README.md` · 수정 2026-12-03
 - [lib/pii — PII 필터 (F-007)](../lib/pii/README.md) — `lib/pii/README.md` · 수정 2026-11-26
 - [lib/procedure — 절차 안내 (F-014 데모 축소판, DEC-021)](../lib/procedure/README.md) — `lib/procedure/README.md` · 수정 2026-11-26
 - [lib/reader — 오프라인 판독기 (DEC-048)](../lib/reader/README.md) — `lib/reader/README.md` · 수정 2026-11-25
