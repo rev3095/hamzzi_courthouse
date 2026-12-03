@@ -7,6 +7,7 @@
 // - 공식 API(네이버 지역·블로그 검색, 금융위 기업기본정보)는 키가 있을 때만 함께 쓴다. 블로그는 제목·요약문만 받는다(본문은 가져오지 않는다).
 // - 평가·전망은 내지 않는다 (절대 규칙 2). 출처는 도구가 실제로 가져온 주소만 싣는다. 결과는 여기서 저장하지 않는다.
 import { researchCompany } from "@/lib/ai/company";
+import { aiMode } from "@/lib/ai/mode";
 import { COMPANY_WEIGHT } from "@/lib/ai/models";
 import { ApiError } from "@/lib/api/errors";
 import { AI_NOTICE, ok } from "@/lib/api/respond";
@@ -14,7 +15,7 @@ import { BUSINESS_RATE, assertRateLimit } from "@/lib/auth/rate-limit";
 import { readJson, withRoute } from "@/lib/api/route";
 import { businessLinks } from "@/lib/business/policy";
 import { searchBlogs, searchCorps, searchPlaces } from "@/lib/business/source";
-import { assertMatterAiRate, runMatterAi } from "@/lib/matters/ai-gate";
+import { assertCompanyRate, assertMatterAiRate, runMatterAi } from "@/lib/matters/ai-gate";
 import {
   COMPANY_NOTICE,
   hasBusinessMark,
@@ -42,8 +43,11 @@ export const POST = withRoute(async (req, _ctx, scope) => {
     });
   }
   const pastedMasked = pasted?.text ?? "";
-  // 외부 API를 부르기 전에 횟수를 본다 (횟수를 넘긴 뒤에도 외부 호출이 나가지 않게) — 네트워크 횟수와 사용자 하루 횟수 둘 다
+  // 외부 API를 부르기 전에 횟수를 본다 (횟수를 넘긴 뒤에도 외부 호출이 나가지 않게) — 네트워크 횟수, 기업 조사 하루 횟수(DEC-078),
+  // 사건 진행 AI 하루 횟수
   await assertRateLimit(BUSINESS_RATE, req.headers);
+  // 무료 모드(AI 꺼짐)에서는 조사 자체가 없으므로 기업 조사 하루 횟수를 쓰지 않는다
+  if (aiMode() !== "free") await assertCompanyRate(user);
   await assertMatterAiRate(user);
   const lookup = () =>
     Promise.all([searchPlaces(input.name), searchCorps(input.name), searchBlogs(input.name)]);

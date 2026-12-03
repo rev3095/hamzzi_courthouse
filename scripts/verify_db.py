@@ -416,7 +416,7 @@ def ops(conn) -> None:
     check(scalar(conn, "select count(*) from cron.job where jobname = 'hz-retention-purge'") == 1,
           "pg_cron 매일 파기 작업 등록")
 
-    # DEC-036 주간 유료 예산은 단위로 센다 (가중 차감)
+    # 가중 차감 함수 (DEC-036). 주간 유료 예산은 DEC-078부터 아래 reserve·settle로 세고, 이 함수는 사이트 전체 카운터(tryGlobalQuota)에 쓴다
     wk = "verify-" + uuid.uuid4().hex
     hw = "public.hit_rate_limit_weighted"
     check(scalar(conn, f"select {hw}('ai_units', %s, 100, interval '7 days', 80)", (wk,)) is True,
@@ -429,7 +429,7 @@ def ops(conn) -> None:
           "가중 차감: 넘은 요청은 카운터에 남기지 않음")
     raises(conn, "가중치 0은 거부", f"select {hw}('ai_units', %s, 100, interval '7 days', 0)", (wk,))
 
-    # DEC-040 기간 예산: 상한만큼 먼저 잡아 두고 실제 비용과의 차액을 돌려준다 (금액 단위 100만분의 1달러)
+    # DEC-040 기간 예산 · DEC-078 주간 예산(버킷 ai_week_usd, 같은 함수): 상한만큼 먼저 잡아 두고 실제 비용과의 차액을 돌려준다 (금액 단위 100만분의 1달러)
     pb = "verify-period-" + uuid.uuid4().hex
     ps = "2026-11-19T00:00:00+09:00"
     rs, st = "public.reserve_ai_budget", "public.settle_ai_budget"

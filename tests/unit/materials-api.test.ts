@@ -143,11 +143,11 @@ describe("F-017 AC2 판독 결과·비용", () => {
     expect(ai.readMaterials).not.toHaveBeenCalled();
   });
 
-  test("모델이 예상 밖 오류로 끝나도 잡아 둔 예산은 돌려준다", async () => {
+  test("모델이 예상 밖 오류로 끝나 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 정산한다 (DEC-078)", async () => {
     ai.readMaterials.mockRejectedValue(new Error("boom"));
     const res = await post(read, "materials/read", BODY);
     expect(res.status).toBe(500);
-    expect(rate.settleAiQuota).toHaveBeenCalledWith(MATERIALS_WEIGHT, 0);
+    expect(rate.settleAiQuota).toHaveBeenCalledWith(MATERIALS_WEIGHT, MATERIALS_WEIGHT * 0.0015);
   });
 });
 

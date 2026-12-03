@@ -27,12 +27,27 @@ describe("DEC-070 답변 단계는 Light 고정", () => {
     expect(ARCHIVE_ANSWER_TIER).toBe("light");
     expect(TIERS[ARCHIVE_ANSWER_TIER].model).toBe("claude-haiku-5-5");
     for (const tier of ["light", "pro", "max", null] as const)
-      expect(answerTierFor({ assistant: false, archive: true, tier })).toBe("light");
-    expect(answerTierFor({ assistant: true, archive: false, tier: "max" })).toBe(
+      expect(answerTierFor({ assistant: false, archive: true, tier, loginTiers: true })).toBe(
+        "light",
+      );
+    expect(answerTierFor({ assistant: true, archive: false, tier: "max", loginTiers: true })).toBe(
       ASSISTANT_ANSWER_TIER,
     );
-    expect(answerTierFor({ assistant: false, archive: false, tier: "max" })).toBe("max");
-    expect(answerTierFor({ assistant: false, archive: false, tier: null })).toBeNull();
+    expect(answerTierFor({ assistant: false, archive: false, tier: "max", loginTiers: true })).toBe(
+      "max",
+    );
+    expect(
+      answerTierFor({ assistant: false, archive: false, tier: null, loginTiers: true }),
+    ).toBeNull();
+  });
+
+  test("DEC-078 비로그인이 보낸 Pro Max는 Pro로 답한다 — Light·Pro·기본값은 그대로", () => {
+    const anon = { assistant: false, archive: false, loginTiers: false };
+    expect(answerTierFor({ ...anon, tier: "max" })).toBe("pro");
+    expect(answerTierFor({ ...anon, tier: "pro" })).toBe("pro");
+    expect(answerTierFor({ ...anon, tier: "light" })).toBe("light");
+    expect(answerTierFor({ ...anon, tier: null })).toBeNull();
+    expect(answerTierFor({ ...anon, archive: true, tier: "max" })).toBe("light");
   });
 
   test("분석 본문: archive·focusCases는 정해진 꼴만 받는다", () => {

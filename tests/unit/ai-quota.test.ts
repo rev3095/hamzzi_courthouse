@@ -1,4 +1,4 @@
-// DEC-026·036 유료 분석 주간 상한 — tryAiQuota가 주간($80, DEC-031 임시) 전체 카운터 하나를 단계 가중치만큼 올린다. DB는 가짜.
+// DEC-026·036·078 유료 분석 주간 상한 — tryAiQuota가 주간($80, DEC-031 임시) 금액 통에 단계 상한을 먼저 잡고, settleAiQuota가 실제 비용과의 차액을 돌려준다. DB는 가짜.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -6,7 +6,7 @@ const db = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createServiceClient: () => db }));
 
 const rateLimit = await import("@/lib/auth/rate-limit");
-const { aiWeeklyRule, settleAiQuota, tryAiQuota } = rateLimit;
+const { activeAiBudget, settleAiQuota, tryAiQuota } = rateLimit;
 const { PERIOD_BUDGET, periodBudget } = await import("@/lib/ai/models");
 
 /** 기간 예산(DEC-040)이 끝난 뒤 — 주간 규칙이 적용되는 때 */
@@ -19,25 +19,28 @@ beforeEach(() => {
   db.rpc.mockReset();
 });
 
-describe("DEC-036 주간 상한은 단위로 센다", () => {
-  test("주간 창 7일(ai_units, $80 = 53,333단위). 하루 규칙은 없다", () => {
-    expect(aiWeeklyRule({})).toEqual({ bucket: "ai_units", limit: 53_333, windowSeconds: 604_800 });
+describe("DEC-078 주간 상한 — 실제로 쓴 금액만 차감한다", () => {
+  /** AFTER(2026-11-26 00:00 KST, 수요일)가 든 주의 시작: 토요일 09:00 KST */
+  const WEEK_START = "2026-11-21T00:00:00.000Z";
+
+  test("주간 통 하나(ai_week_usd, 토 09:00 KST 시작, $80). 하루 규칙은 없다", () => {
+    expect(activeAiBudget(AFTER, {})).toEqual({
+      bucket: "ai_week_usd",
+      startsAt: WEEK_START,
+      limitMicro: 80_000_000,
+    });
+    expect(new Date(WEEK_START).getUTCDay()).toBe(6);
+    expect(activeAiBudget(AFTER, { AI_WEEKLY_BUDGET_USD: "21" }).limitMicro).toBe(21_000_000);
     expect("aiDailyRule" in rateLimit).toBe(false);
   });
 
-  test("단계 가중치만큼 올린다 — 사이트 전체 키 'global', 가중 함수 하나만 부른다", async () => {
+  test("호출 전에 그 단계의 상한 금액을 먼저 잡아 둔다 — 사이트 전체 통 하나", async () => {
     db.rpc.mockResolvedValue({ data: true, error: null });
     expect(await tryAiQuota(80, {}, AFTER)).toBe(true);
     expect(db.rpc.mock.calls).toEqual([
       [
-        "hit_rate_limit_weighted",
-        {
-          p_bucket: "ai_units",
-          p_key: "global",
-          p_limit: 53_333,
-          p_window: "604800 seconds",
-          p_weight: 80,
-        },
+        "reserve_ai_budget",
+        { p_bucket: "ai_week_usd", p_start: WEEK_START, p_limit: 80_000_000, p_amount: 120_000 },
       ],
     ]);
   });
@@ -45,7 +48,7 @@ describe("DEC-036 주간 상한은 단위로 센다", () => {
   test("가중치를 주지 않으면 1 (문서 초안·절차 분류)", async () => {
     db.rpc.mockResolvedValue({ data: true, error: null });
     await tryAiQuota(undefined, {}, AFTER);
-    expect(db.rpc.mock.calls[0][1].p_weight).toBe(1);
+    expect(db.rpc.mock.calls[0][1].p_amount).toBe(1_500);
   });
 
   test("주간 상한을 넘으면 false", async () => {
@@ -55,12 +58,34 @@ describe("DEC-036 주간 상한은 단위로 센다", () => {
 
   test("금액을 0으로 두면 DB를 부르지 않고 바로 막는다", async () => {
     expect(await tryAiQuota(20, { AI_WEEKLY_BUDGET_USD: "0" }, AFTER)).toBe(false);
+    await settleAiQuota(20, 0.01, { AI_WEEKLY_BUDGET_USD: "0" }, AFTER);
     expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  test("정산: 쓰지 않은 몫을 돌려준다 — 모델을 부르지 못한 요청(비용 0)은 전액", async () => {
+    db.rpc.mockResolvedValue({ data: null, error: null });
+    await settleAiQuota(20, 0.0204, {}, AFTER);
+    await settleAiQuota(334, 0, {}, AFTER);
+    expect(db.rpc.mock.calls).toEqual([
+      ["settle_ai_budget", { p_bucket: "ai_week_usd", p_start: WEEK_START, p_refund: 9_600 }],
+      ["settle_ai_budget", { p_bucket: "ai_week_usd", p_start: WEEK_START, p_refund: 501_000 }],
+    ]);
+  });
+
+  test("정산: 잡아 둔 금액보다 더 썼으면 넘은 몫을 상한 검사 없이 더 차감한다", async () => {
+    db.rpc.mockResolvedValue({ data: true, error: null });
+    await settleAiQuota(1, 0.0031, {}, AFTER);
+    expect(db.rpc.mock.calls).toEqual([
+      [
+        "reserve_ai_budget",
+        { p_bucket: "ai_week_usd", p_start: WEEK_START, p_limit: 2_147_483_647, p_amount: 1_600 },
+      ],
+    ]);
   });
 });
 
 describe("DEC-040 기간 예산 — 2026-11-25까지 $95, 실제로 쓴 금액만 차감", () => {
-  test("기간은 11월 25일 24시(한국 시간)까지. 끝나면 주간 규칙으로 돌아간다", () => {
+  test("기간은 11월 25일 24시(한국 시간)까지. 끝나면 주간 통으로 돌아간다", () => {
     expect(periodBudget(DURING, {})).toEqual({
       bucket: "ai_period_20261125",
       startsAt: "2026-11-19T00:00:00+09:00",
@@ -141,16 +166,6 @@ describe("DEC-040 기간 예산 — 2026-11-25까지 $95, 실제로 쓴 금액�
         },
       ],
     ]);
-  });
-
-  test("정산: 주간 규칙일 때는 돌려주지 않고, 넘은 몫만 단위로 바꿔 주간 카운터에 더한다", async () => {
-    await settleAiQuota(20, 0.01, {}, AFTER);
-    expect(db.rpc).not.toHaveBeenCalled();
-    db.rpc.mockResolvedValue({ data: true, error: null });
-    await settleAiQuota(1, 0.0031, {}, AFTER);
-    expect(db.rpc).toHaveBeenCalledTimes(1);
-    expect(db.rpc.mock.calls[0][0]).toBe("hit_rate_limit_weighted");
-    expect(db.rpc.mock.calls[0][1]).toMatchObject({ p_bucket: "ai_units", p_weight: 2 });
   });
 
   test("정산: DB 오류가 나도 예외를 내지 않는다 (분석 결과를 막지 않는다)", async () => {

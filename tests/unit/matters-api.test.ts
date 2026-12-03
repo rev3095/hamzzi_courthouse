@@ -345,6 +345,26 @@ describe("F-016 AC3·AC5 가린 글만 모델로 (절대 규칙 4)", () => {
     expect(ai.summarizeText).not.toHaveBeenCalled();
   });
 
+  test("DEC-078 쟁점 정리가 법률 무관 거절·검증 실패로 끝나도 모델이 쓴 금액만 정산한다 (잡아 둔 금액 전부가 아니다)", async () => {
+    ai.organizeIssues.mockImplementationOnce(
+      async (_text: string, opts: { onCost?: (usd: number) => void }) => {
+        opts.onCost?.(0.0011);
+        throw new ApiError("OFF_TOPIC", { reason: "model" });
+      },
+    );
+    const res = await issues(
+      req("matters/issues", "POST", {
+        matterId: ID,
+        text: "임대인이 보증금을 돌려주지 않습니다.",
+        tier: "max",
+        consent: true,
+      }),
+      undefined,
+    );
+    expect(res.status).toBe(422);
+    expect(rate.settleAiQuota).toHaveBeenLastCalledWith(TIERS.max.deep.weight, 0.0011);
+  });
+
   test("요약: 가린 글만 보내고, 민감정보로 보이면 동의 없이는 보내지 않는다", async () => {
     const res = await summarize(
       req("matters/summarize", "POST", {
@@ -446,6 +466,7 @@ describe("F-016 AC4 POST /matters/company", () => {
 
   test("무료 모드면 모델을 부르지 않고 준 링크를 모두 읽지 못한 것으로 돌려준다", async () => {
     mode.aiMode.mockReturnValue("free");
+    rate.assertUserRate.mockClear();
     const { data } = await (
       await research(
         req("matters/company", "POST", {
@@ -464,6 +485,8 @@ describe("F-016 AC4 POST /matters/company", () => {
       notice: null,
     });
     expect(company.researchCompany).not.toHaveBeenCalled();
+    // 무료 모드에서는 기업 조사 하루 횟수(DEC-078)를 쓰지 않는다 — 사건 진행 AI 횟수만 본다
+    expect(rate.assertUserRate.mock.calls.map((c) => c[0])).toEqual([MATTER_AI_RATE]);
   });
 
   test("개인 조사 금지: 표지 없는 이름은 사용자 확인이 있어야 하고, 모델이 사람이라고 거절하면 그대로 알린다", async () => {
@@ -509,13 +532,16 @@ describe("F-016 AC4 POST /matters/company", () => {
     expect(rate.settleAiQuota).toHaveBeenLastCalledWith(COMPANY_WEIGHT, 0.03);
   });
 
-  test("사용자 하루 횟수는 외부 공식 API를 부르기 전에 본다 (한 번만 센다)", async () => {
+  test("사용자 하루 횟수는 외부 공식 API를 부르기 전에 본다 — 기업 조사 5회(DEC-078) 먼저, 사건 진행 AI 횟수는 한 번만 센다", async () => {
     await research(
       req("matters/company", "POST", { matterId: ID, isBusiness: true, name: "가상랩" }),
       undefined,
     );
-    expect(rate.assertUserRate).toHaveBeenCalledTimes(1);
-    expect(rate.assertUserRate.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(rate.assertUserRate.mock.calls).toEqual([
+      [{ bucket: "matter_company", limit: 5, windowSeconds: 86_400 }, "u-1"],
+      [MATTER_AI_RATE, "u-1"],
+    ]);
+    expect(rate.assertUserRate.mock.invocationCallOrder[1]).toBeLessThan(
       source.searchPlaces.mock.invocationCallOrder[0],
     );
     rate.assertUserRate.mockRejectedValueOnce(
@@ -531,6 +557,29 @@ describe("F-016 AC4 POST /matters/company", () => {
       ).status,
     ).toBe(429);
     expect(source.searchPlaces).not.toHaveBeenCalled();
+  });
+
+  test("DEC-078 기업 조사 하루 횟수를 넘으면 429이고 사건 진행 AI 횟수·외부 API·모델을 쓰지 않는다. 관리자 모드는 받지 않는다", async () => {
+    rate.assertUserRate.mockRejectedValueOnce(
+      new ApiError("RATE_LIMITED", { reason: "matter_company_daily", limit: 5 }),
+    );
+    const res = await research(
+      req("matters/company", "POST", { matterId: ID, isBusiness: true, name: "가상랩" }),
+      undefined,
+    );
+    expect(res.status).toBe(429);
+    expect((await res.json()).error.details).toEqual({ reason: "matter_company_daily", limit: 5 });
+    expect(rate.assertUserRate).toHaveBeenCalledTimes(1);
+    expect(source.searchPlaces).not.toHaveBeenCalled();
+    expect(rate.tryAiQuota).not.toHaveBeenCalled();
+
+    store.requireMatterUser.mockResolvedValue({ userId: "u-1", admin: true });
+    rate.assertUserRate.mockClear();
+    await research(
+      req("matters/company", "POST", { matterId: ID, isBusiness: true, name: "가상랩" }),
+      undefined,
+    );
+    expect(rate.assertUserRate).not.toHaveBeenCalled();
   });
 });
 

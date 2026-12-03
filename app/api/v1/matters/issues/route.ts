@@ -65,7 +65,8 @@ export const POST = withRoute(async (req, _ctx, scope) => {
   const r = await runMatterAi(
     caller.user,
     long ? longDeepOf(profile.id).weight : profile.deep.weight,
-    () => organizeIssues(masked.text, { tier: profile.id, long }),
+    // 모델 호출이 끝난 시점의 금액을 알려 둔다 — 법률 무관 거절·검증 실패로 끝나도 실제 쓴 금액만 정산되게
+    (noteCost) => organizeIssues(masked.text, { tier: profile.id, long, onCost: noteCost }),
     { rateChecked: caller.trial },
   ).catch(async (e: unknown) => {
     // 체험: 모델이 법률 무관으로 본 글은 경고를 하나 세고 거절한다 (절대 규칙 9 ③ — 계정이 없어 네트워크로 센다)

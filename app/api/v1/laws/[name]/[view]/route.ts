@@ -6,7 +6,7 @@
 // 판례 목록은 저장하지 않는다(그 요청에서 법제처로 다시 찾는다, DEC-007).
 import { LAW_EASY_PROMPT_VERSION, explainLaw } from "@/lib/ai/law-easy";
 import { aiMode } from "@/lib/ai/mode";
-import { LAW_EASY_WEIGHT } from "@/lib/ai/models";
+import { BUDGET_UNIT_USD, LAW_EASY_WEIGHT } from "@/lib/ai/models";
 import { ApiError } from "@/lib/api/errors";
 import { AI_NOTICE, SEARCH_NOTICE, ok } from "@/lib/api/respond";
 import { withRoute } from "@/lib/api/route";
@@ -158,8 +158,8 @@ export const GET = withRoute<Ctx>(async (req, ctx, scope) => {
         ai = { used: false, reason: "daily_limit" };
       else if (!(await tryAiQuota(LAW_EASY_WEIGHT))) ai = { used: false, reason: "budget" };
       else {
-        // 실제로 쓴 금액만 예산에 남긴다 (DEC-040). 예외가 나도 잡아 둔 금액은 돌려준다
-        let costUsd = 0;
+        // 실제로 쓴 금액만 예산에 남긴다 (DEC-040·078). 예외로 끝나 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 친다
+        let costUsd: number | null = null;
         try {
           const out = await explainLaw({ lawName: law.lawName, articles, needVirtual, want });
           costUsd = out.costUsd;
@@ -182,7 +182,7 @@ export const GET = withRoute<Ctx>(async (req, ctx, scope) => {
             );
           } else if (!easy) ai = { used: false, reason: out.reason };
         } finally {
-          await settleAiQuota(LAW_EASY_WEIGHT, costUsd);
+          await settleAiQuota(LAW_EASY_WEIGHT, costUsd ?? LAW_EASY_WEIGHT * BUDGET_UNIT_USD);
         }
       }
       // 앞의 설명은 있는데 두 칸을 더 채우지 못했으면 있는 설명을 그대로 보인다

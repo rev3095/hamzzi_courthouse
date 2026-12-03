@@ -7,7 +7,8 @@
 //   남길 수 있고(사용자 결정, DEC-053) 임직원 이름·연락처는 적지 않게 한다. 결과는 lib/matters/policy가 다시 거른다.
 // - 평가·전망·추천은 내지 않는다 (절대 규칙 2). 출처는 모델이 적은 것이 아니라 도구가 실제로 가져온 주소만 싣는다.
 // - 비용: 도구가 가져온 글은 호출 전에 셀 수 없어 도구 횟수(max_uses)와 글 길이(max_content_tokens)로 묶는다.
-//   웹 검색은 토큰과 별도로 건당 WEB_SEARCH_USD가 붙는다. 건당 금액 상한은 없고(사용자 결정) 전체 예산만 받는다. 재시도하지 않는다.
+//   웹 검색은 토큰과 별도로 건당 WEB_SEARCH_USD가 붙는다. 호출 도중에 끊는 건당 금액 상한은 없고(사용자 결정) 잡아 둔 금액
+//   (COMPANY_RESERVE_USD)을 넘길 이어 가기 호출만 보내지 않는다. 전체 예산과 계정 하루 횟수(COMPANY_DAILY_RATE, DEC-078)를 받는다. 재시도하지 않는다.
 import "server-only";
 import { ApiError } from "@/lib/api/errors";
 import {

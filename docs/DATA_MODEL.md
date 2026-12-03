@@ -198,16 +198,16 @@ DB 함수 `finish_demo_analysis(inquiry, anon_session|null, ip_hash, 상한…, 
 ### `rate_limit_hits` — 레이트 리밋 카운터 **(데모 운영)**
 | 필드 | 타입 | 설명 |
 |---|---|---|
-| bucket | text | `search`·`lookup`·`write`·`example`(예시 재생 1시간, DEC-027)·`ai_units`(7일 창, 주간 유료 예산 단위, DEC-026·036 — 이전 `ai_weekly`) 등 (lib/auth/rate-limit.ts) |
+| bucket | text | `search`·`lookup`·`write`·`example`(예시 재생 1시간, DEC-027)·`ai_week_usd`(7일 창, 주간 유료 예산 — 실제 쓴 금액을 마이크로달러로, DEC-078 — 이전 `ai_units` 단위 차감)·`inquiry_create`(질문 초안 1시간)·`matter_company`(기업 조사 계정 하루, DEC-078) 등 (lib/auth/rate-limit.ts) |
 | key_hash | text | HMAC(IP, `ANON_IP_SALT`) 등 해시만. 원본 IP 저장 안 함 |
 | window_start | timestamptz | 고정 창 시작 (`date_bin`) |
 | hits | int | |
 
 PK `(bucket, key_hash, window_start)`, 인덱스 `(window_start)`. 서버 전용(정책 없음). DB 함수 `hit_rate_limit(bucket, key, 상한, 기간)` → 한 번 세고 상한 안이면 true (행 단위 upsert로 원자적). 질문 3회(DEC-010)와 별개 (DEC-017 제안).
 
-DB 함수 `hit_rate_limit_weighted(bucket, key, 상한, 기간, 가중치)`는 한 번에 여러 단위를 올린다 — 주간 유료 예산을 단계별 금액으로 세기 위해서다(DEC-036, 마이그레이션 `20261118143933`).
+DB 함수 `hit_rate_limit_weighted(bucket, key, 상한, 기간, 가중치)`는 한 번에 여러 단위를 올린다 — 처음에는 주간 유료 예산을 단계별 금액으로 세려고 만들었고(DEC-036, 마이그레이션 `20261118143933`), DEC-078부터 주간 예산은 `reserve_ai_budget`·`settle_ai_budget`(마이그레이션 `20261118210000`)으로 실제 쓴 금액만 센다 — 이 함수는 그 밖의 사이트 전체 카운터(`tryGlobalQuota`)에 쓴다.
 
-DB 함수 `reserve_ai_budget(bucket, 기간 시작, 상한, 금액)` · `settle_ai_budget(bucket, 기간 시작, 돌려줄 금액)`은 기간 예산(DEC-040, 버킷 `ai_period_20261125`)에 쓴다 — 창 시작을 date_bin이 아니라 서버가 넘긴 기간 시작 시각으로 고정하고, 금액 단위는 100만분의 1달러, 키는 `global`이다. 호출 전에 상한만큼 잡고 답변 뒤 실제 비용과의 차액을 돌려준다(0 아래로 내려가지 않음). service_role만 실행한다 (마이그레이션 `20261118210000_ai_period_budget.sql`).
+DB 함수 `reserve_ai_budget(bucket, 기간 시작, 상한, 금액)` · `settle_ai_budget(bucket, 기간 시작, 돌려줄 금액)`은 기간 예산(DEC-040, 버킷 `ai_period_20261125`)과 DEC-078부터 주간 예산(버킷 `ai_week_usd`, 기간 시작 = 그 주 토 09:00 KST — `windowStartIso`)에 쓴다 — 창 시작을 date_bin이 아니라 서버가 넘긴 기간 시작 시각으로 고정하고, 금액 단위는 100만분의 1달러, 키는 `global`이다. 호출 전에 상한만큼 잡고 답변 뒤 실제 비용과의 차액을 돌려준다(0 아래로 내려가지 않음). service_role만 실행한다 (마이그레이션 `20261118210000_ai_period_budget.sql`).
 
 ### `procedure_labels` — AI 절차 분류 라벨 (DEC-037) **(데모)**
 규칙이 절차를 정하지 못한 질문을 AI가 분류한 결과. 같은 낱말의 질문이 다시 오면 모델을 부르지 않고 이 표를 쓴다. **개인정보·질문 문장 없음**(서버가 저장 전에 숫자·개인정보 패턴을 검사).
@@ -316,7 +316,7 @@ DB 함수 `reserve_ai_budget(bucket, 기간 시작, 상한, 금액)` · `settle_
 | `inquiries` (마스킹본) + `analysis_results`·`result_citations`·`result_feedback`·`followup_questions` | 만든 날 + 30일 (`expires_at` 기본값, 기존 행은 `created_at + 30일`로 채움) | 질문을 지우면 나머지는 연쇄 삭제 |
 | `anon_sessions` | 마지막 질문의 `expires_at`까지 (트리거 `inquiries_extend_anon_expiry`) | 기한이 지나고 남은 질문이 없을 때 |
 | `anon_usage` | 30일 | |
-| `rate_limit_hits` | 8일 (2026-11-18, 이전 1일 — 주간 유료 상한 `ai_weekly` 카운터가 창 끝까지 남게, DEC-026, 마이그레이션 `20261117160154_ai_weekly_quota_retention.sql`) | |
+| `rate_limit_hits` | 8일 (2026-11-18, 이전 1일 — 주간 유료 상한 카운터(지금 `ai_week_usd`, DEC-078)가 창 끝까지 남게, DEC-026, 마이그레이션 `20261117160154_ai_weekly_quota_retention.sql`) | |
 | `audit_logs`·`gate_changes` | 파기하지 않음 (append-only) | 보유 기간은 OQ-DM-03에 남김 |
 | `consents`·`deletion_requests` | 로그인 사용자용 — Google 로그인(DEC-035) 사용자 민감정보 동의·삭제 요청. 삭제 요청 처리는 운영자 수동 | OQ-DM-03 |
 | `matters` (사건 진행, DEC-053) | 사용자가 지울 때까지 | 사건 삭제·계정 삭제 시 함께 삭제. 백업 파기·보유 기한은 OQ-012 |

@@ -2,9 +2,16 @@
 // 원문은 scanInput에서만 쓰고 저장·응답·로그에 남기지 않는다 (DEC-006).
 // 비로그인은 하루 ANON_QUESTION_LIMIT회까지 (DEC-010·024). 횟수는 analyze 성공 시 오르고, 여기서는 이미 다 썼는지만 본다.
 // 예시 질문은 저장된 분석을 재생할 뿐이라 횟수를 보지 않는다 (DEC-027).
+// 초안 만들기 자체는 1시간 INQUIRY_CREATE_RATE회까지 — 비로그인은 같은 네트워크, 로그인은 계정 기준 (DEC-078).
 import { ok } from "@/lib/api/respond";
 import { readJson, withRoute } from "@/lib/api/route";
-import { EXAMPLE_RATE, assertRateLimit } from "@/lib/auth/rate-limit";
+import { isAdminRequest } from "@/lib/auth/admin-session";
+import {
+  EXAMPLE_RATE,
+  INQUIRY_CREATE_RATE,
+  assertRateLimit,
+  assertUserRate,
+} from "@/lib/auth/rate-limit";
 import { findExampleFor } from "@/lib/demo/policy";
 import {
   assertAnonQuota,
@@ -40,7 +47,16 @@ export const POST = withRoute(async (req, _ctx, scope) => {
     sensitiveConsent,
   );
 
-  const owner = await resolveOwner(scope, { create: true });
+  // 초안 만들기 상한 (DEC-078): 익명 세션·초안 행을 만들기 전에 1시간 횟수를 본다. 비로그인은 같은 네트워크로,
+  // 로그인 사용자는 계정으로 센다(같은 공용 네트워크의 다른 사람 때문에 막히지 않게 — 남용 경고와 같은 기준). 관리자 모드는 받지 않는다
+  const known = await resolveOwner(scope, { create: false });
+  // 익명 세션이 아직 없는 관리자(쿠키만 있는 첫 요청)도 관리자로 본다
+  const admin = known ? known.admin === true : await isAdminRequest();
+  if (!admin) {
+    if (known?.kind === "user") await assertUserRate(INQUIRY_CREATE_RATE, known.userId);
+    else await assertRateLimit(INQUIRY_CREATE_RATE, req.headers);
+  }
+  const owner = known ?? (await resolveOwner(scope, { create: true }));
   if (!owner) throw new Error("owner 없음");
   // 남용 막기 (DEC-072, 절대 규칙 9): 경고 한도 → 법률 무관·반복·지시문 바꾸기 규칙 판별. 거절하면 저장하지 않는다
   // analyze와 같은 기준이 되도록 가린 문장으로 본다

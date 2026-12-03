@@ -1,5 +1,12 @@
 // 질문(inquiry) 입력·확인 규칙 (F-001 AC2, F-007). 순수 함수 — DB·인증과 분리해 테스트한다.
-import { ARCHIVE_ANSWER_TIER, ARCHIVE_FOCUS_MAX, isTierId, type TierId } from "@/lib/ai/models";
+import {
+  ANON_TIER_FALLBACK,
+  ARCHIVE_ANSWER_TIER,
+  ARCHIVE_FOCUS_MAX,
+  LOGIN_ONLY_TIERS,
+  isTierId,
+  type TierId,
+} from "@/lib/ai/models";
 import { ApiError } from "@/lib/api/errors";
 import { ASSISTANT_ANSWER_TIER, isAssistantId, type AssistantId } from "@/lib/assistants/agents";
 import { scanInput } from "@/lib/pii";
@@ -214,6 +221,10 @@ export function savesToHistory(save: boolean, owner: Owner, isExample: boolean):
 export const countsAnonQuota = (owner: Owner): owner is { kind: "anon"; anonSessionId: string } =>
   owner.kind === "anon" && owner.admin !== true;
 
+/** 로그인해야 쓰는 답변 단계(Pro Max)를 쓸 수 있는 소유자인지 — 로그인 사용자와 관리자 모드 (DEC-078) */
+export const canUseLoginTiers = (owner: Owner): boolean =>
+  owner.kind === "user" || owner.admin === true;
+
 /** 로그인 사용자 하루 횟수 제한을 받는 소유자인지 (관리자 모드는 제외, DEC-035) */
 export const countsUserQuota = (owner: Owner): owner is { kind: "user"; userId: string } =>
   owner.kind === "user" && owner.admin !== true;
@@ -410,15 +421,19 @@ export function parseAnalyzeRequest(raw: string): {
 
 /**
  * 이 분석의 답변 단계 (순수). 분야별 비서는 ASSISTANT_ANSWER_TIER(DEC-057), 판례 아카이브 질문창은 Light(DEC-070),
- * 그 밖에는 화면에서 고른 단계(없으면 tierOf가 기본값으로 바꾼다). 화면이 보낸 단계로 비서·질문창 단계를 바꿀 수 없다
+ * 그 밖에는 화면에서 고른 단계(없으면 tierOf가 기본값으로 바꾼다). 화면이 보낸 단계로 비서·질문창 단계를 바꿀 수 없다.
+ * 로그인해야 쓰는 단계(LOGIN_ONLY_TIERS = Pro Max)를 비로그인 요청이 보내면 ANON_TIER_FALLBACK(Pro)으로 답한다 (DEC-078)
  */
 export function answerTierFor(o: {
   assistant: boolean;
   archive: boolean;
   tier: TierId | null | undefined;
+  /** 로그인해야 쓰는 단계를 쓸 수 있는 요청인지 (canUseLoginTiers) */
+  loginTiers: boolean;
 }): TierId | null {
   if (o.assistant) return ASSISTANT_ANSWER_TIER;
   if (o.archive) return ARCHIVE_ANSWER_TIER;
+  if (o.tier && !o.loginTiers && LOGIN_ONLY_TIERS.includes(o.tier)) return ANON_TIER_FALLBACK;
   return o.tier ?? null;
 }
 

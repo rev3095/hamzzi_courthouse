@@ -61,6 +61,9 @@ export function askErrorText(err: ClientError): string {
     return "같은 내용이 여러 번 반복돼 있어요. 반복을 지우고 한 번만 적어 주세요.";
   if (err.code === "RATE_LIMITED" && err.details?.reason === "abuse")
     return "법률과 상관없는 요청이 여러 번 있어 잠시 질문을 받지 않아요. 잠시 뒤에 다시 와 주세요.";
+  // 초안 만들기 상한 (DEC-078): 1시간 창이고 로그인 사용자는 계정 기준이라 네트워크·24시간 문구를 쓰지 않는다
+  if (err.code === "RATE_LIMITED" && err.details?.reason === "inquiry_create_hourly")
+    return "질문을 짧은 시간에 많이 보냈어요. 잠시 뒤에 다시 보내 주세요.";
   if (err.code === "RATE_LIMITED")
     return "이 네트워크에서 질문을 많이 했어요. 24시간 안에 분석할 수 있는 횟수가 정해져 있어요. 잠시 뒤에 다시 와 주세요.";
   return `${err.message}${err.requestId ? ` (오류 번호 ${err.requestId})` : ""}`;
