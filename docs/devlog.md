@@ -1,6 +1,6 @@
 # devlog — 햄찌법원 개발 아카이브
 
-2026-10-18 ~ 2026-12-03 동안 세션 28개가 남긴 작업 기록 571건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
+2026-10-18 ~ 2026-12-06 동안 세션 28개가 남긴 작업 기록 574건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
 
 - 디자인 버전(검색·필터·세션 트리·커밋 색인): [`docs/devlog/index.html`](devlog/index.html) — 그림·데이터를 모두 담은 한 파일이라 이 파일만 내려받아 어느 PC에서나 브라우저로 열 수 있다(글꼴은 인터넷 연결 시 Google Fonts).
 - Claude Code 섹션(VS Code 세션의 답변 전문, 최신순): [`docs/devlog/claude-code.md`](devlog/claude-code.md) — `scripts/build_devlog_claude_code.py`로 만든다.
@@ -20,7 +20,7 @@
       마스코트를 상태별 그림으로 바꿔 쓰는 체계와 이를 교체·미리보기하는 개발용 편집기(/studio)를 만들고 사이트에 반영했다.
   - **결과 화면 개편: 절차 타임라인·문서 작성(게이트)** — Claude Desktop · 2026-11-15 ~ 2026-11-19 · 기록 22건  
     결과 화면(S-04)을 요약형 레이아웃과 섹션별 절차 타임라인으로 개편하고, 문서 작성은 게이트 뒤에 두는 작업을 맡은 세션.
-  - **Google Play 앱 배포 준비·빌드 (TWA)** — Claude Desktop · 2026-11-17 ~ 2026-11-20 · 기록 24건 · PR 1, 11, 13  
+  - **Google Play 앱 배포 준비·빌드 (TWA)** — Claude Desktop · 2026-11-17 ~ 2026-12-03 · 기록 25건 · PR 1, 11, 13, 86  
     배포된 햄찌법원 웹을 TWA 방식 Android 앱으로 감싸 빌드하고 Google Play 등록 문서와 진행 절차를 정리한다.
     - **P32 개인정보 가리기 이름 오탐 고치기** — Claude Desktop · 2026-11-20 · 기록 6건 · PR 12, 14, 15, 16, 17  
       앱 판독기 확인 중 찾은 lib/pii 오탐('세입자 구해야'의 '구해야'를 이름으로 가림)을 웹과 함께 쓰는 코드에서 고쳤다.
@@ -56,7 +56,7 @@
     기존 화면은 그대로 두고, 같은 서비스를 다른 화면 틀(리뉴얼 베타)로 고를 수 있게 뼈대를 만든 뒤 리뉴얼 설계·구현 세션을 시작한다. 세션 보고 기준.
     - **리뉴얼(베타) 화면 설계·구현** — Claude Desktop · 2026-12-03 · 기록 7건 · PR 79, 80, 81, 82, 83, 85  
       대화창 없이 민사·형사와 원고·피고를 고르면 사실관계·시간축·쟁점·대응·문서 작성으로 이어지는 리뉴얼 화면과 비로그인 체험(DEC-077), 예시 사건, 문서 중심 화면. 세션 보고·커밋 기준.
-  - **공개 전 점검 (P10)** — Claude Desktop · 2026-12-03 · 기록 8건 · PR 84, 87  
+  - **공개 전 점검 (P10)** — Claude Desktop · 2026-12-03 ~ 2026-12-06 · 기록 10건 · PR 84, 87, 88  
     돈이 들지 않는 검사만으로 공개 전에 절대 규칙 전체·보안·무료 모드 E2E·모바일·배포 사이트를 점검하고, 고칠 수 있는 것은 고쳐 올린다. 점검에서 남은 비용·횟수 상한 항목은 사용자 결정 뒤 따로 올린다(DEC-078).
 - **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)** — VS Code · 2026-11-18 ~ 2026-11-20 · 기록 71건  
   VS Code에서 시작해 lexdiff 기능 범위의 판례·법령 탐색을 독자 구현하고, 문서 작성 검증, 답변 단계 선택, DeepSearch, 예시 답변 확대, 질문 해석 라벨링까지 이어 간 개발 세션.
@@ -71,11 +71,25 @@
 
 ## 날짜별 기록
 
+### 2026-12-06 (일)
+
+#### 메인 개발 (Legal tech 플랫폼 개발 계획)
+
+
+##### ↳ 공개 전 점검 (P10)
+
+- `20:00` **[확인] PR 86 충돌 확인·병합·배포 확인** — 사용자 지시로 PR 86(앱 1.2.0)을 최신 main과 시험 병합했다. PR 87과 CLAUDE.md·docs/API.md·mobile/src/App.tsx·mobile/src/api.ts를 함께 고쳤지만 글자 충돌은 없었고, 합친 결과에서 앱의 Pro Max 잠금(DEC-078)이 그대로 남은 것을 확인했다. 합친 결과로 typecheck·단위 테스트 2,478개·docs:check·eslint·빌드 통과 뒤 병합(13df49f). Vercel 운영 배포 완료 — 상태 점검 응답의 버전이 13df49f이고, 배포본에서 /app-login 화면과 /app-status.json(1.2.0)이 열리며 앱 로그인 마무리 경로가 잘못된 요청을 거절하는 것을 확인했다. 유료 호출과 실제 로그인은 하지 않았다. ([`13df49f`](https://github.com/rev3095/hamzzi_courthouse/commit/13df49f))
+- `20:05` **[구현] CLAUDE.md 보강 (/init 점검, PR 88)** — CLAUDE.md를 코드와 대조해 빠진 것을 더했다: 현재 단계(F-018·리뉴얼 화면), 개발 아카이브 만들기, E2E 무료 모드 조건, 폴더(lib/renewal 등), 횟수 상한 규칙, 앱 Google 로그인, worktree·Bash 도구 주의, main 병합은 운영 배포라는 점과 무료 배포 확인 방법, 공개 저장소에 고치지 않은 보안 문제를 자세히 쓰지 않기. 끝난 기간 예산 설명은 한 줄로 줄였다. 절대 규칙은 바꾸지 않았다. PR은 열어 두었다(병합 전). ([`67ddb02`](https://github.com/rev3095/hamzzi_courthouse/commit/67ddb02))
+
 ### 2026-12-03 (목)
 
 #### 메인 개발 (Legal tech 플랫폼 개발 계획)
 
 - `05:00` **[보고] devlog 따라잡기·다음 개발 계획 보고** — 사용자 지시로 PR 76~80을 devlog에 더하고, 남은 일(PR 80 병합, 운영 DB generated_results 적용, 리뉴얼 실테스트, 공개 전 점검)을 다음 개발 계획으로 정리했다.
+
+##### ↳ Google Play 앱 배포 준비·빌드 (TWA)
+
+- `06:06` **[구현] 앱 1.2.0 — 웹과 맞춘 화면·앱 Google 로그인·Play 배포 준비 (PR 86)** — 앱 화면을 웹과 맞추고 앱 Google 로그인 넘겨주기(바깥 브라우저 → 잠근 덩어리 → 앱, lib/auth/app-handoff.ts)를 넣었다. 네이티브 플러그인(App·Browser·Keyboard)을 mobile/package.json에 등록. Play 정책 대응으로 앱 안 '내 기록 삭제', AI 답변 '문제 알리기', 사진 판독 결과의 AI 고지를 더했다. 앱 업데이트 방안(docs/08 3.4절): 서버 쪽 변경은 웹 배포로 반영, 앱에 묶이는 파일은 pnpm app:changed로 판정, 필수 업데이트는 public/app-status.json. CI(app.yml)가 main 푸시 때 판정을 요약하고 app-v* 태그에서 AAB를 만든다. 세션 PR 본문 기준 — 유료 실답변과 Google 로그인 완료는 확인하지 못했다고 적혀 있다. ([`fc7125a`](https://github.com/rev3095/hamzzi_courthouse/commit/fc7125a), [`a028b4b`](https://github.com/rev3095/hamzzi_courthouse/commit/a028b4b), F-016, F-018, DEC-035, DEC-049)
 
 ##### ↳ 기능·User Flow·UI/UX 전면 개정 — 화면 방식 고르기
 
@@ -1267,6 +1281,7 @@
 - 관리자 비밀번호가 필요한 문서 작성 E2E 23개는 돌리지 않았다.
 - 주간 예산: 토요일 09:00 경계를 걸친 호출의 정산과, 분석이 예외로 끝났을 때 잡아 둔 금액이 그대로 남는 점(더 차감되는 쪽)은 고치지 않았다. 주간 카운터가 새 통이라 배포한 주는 새로 센다.
 - DEC-078의 실제 차감·상한 동작은 가짜 모델 단위 테스트로만 확인했고 운영 DB에서 유료 호출로 확인하지 않았다. 앱은 다시 빌드해 올려야 잠금이 보인다.
+- 앱 Google 로그인(PR 86)은 배포 뒤 실제 기기에서 로그인 완료까지 확인하지 않았다. 앱 1.2.0 AAB를 Play에 올리는 일은 사용자 몫.
 
 **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)**
 
@@ -1304,17 +1319,21 @@
 
 ## 커밋 색인
 
-<details><summary>main 커밋 320개 (병합 제외)</summary>
+<details><summary>main 커밋 324개 (병합 제외)</summary>
 
 | 커밋 | 시각 | 제목 |
 |---|---|---|
+| [`33c33fa`](https://github.com/rev3095/hamzzi_courthouse/commit/33c33fa) | 2026-12-03 20:25 | docs: Figma 현재 버전(2026-12-03) 요소 분할·컴포넌트화 + figma-feedback 스킬·프롬프트 템플릿 |
+| [`71d96b0`](https://github.com/rev3095/hamzzi_courthouse/commit/71d96b0) | 2026-12-03 20:25 | docs: devlog에 PR 85·87 병합·배포 확인(DEC-078) 반영 (기록 571건) |
 | [`6204192`](https://github.com/rev3095/hamzzi_courthouse/commit/6204192) | 2026-12-03 07:23 | feat: F-001 F-016 DEC-078 비용·횟수 상한 보강 — 주간 예산 실제 비용 차감, Pro Max 로그인 전용, 기업 조사·질문 초안 상한 |
+| [`a028b4b`](https://github.com/rev3095/hamzzi_courthouse/commit/a028b4b) | 2026-12-03 06:04 | feat: F-016 F-018 앱 1.2.0 — 웹과 맞춘 화면·플러그인 등록·기록 삭제·답변 의견·업데이트 안내·app:changed·Play 준비 문서 (DEC-035·049) |
 | [`4319ba1`](https://github.com/rev3095/hamzzi_courthouse/commit/4319ba1) | 2026-12-03 05:57 | docs: devlog에 PR 84 병합·배포 확인 반영 (기록 567건) |
 | [`8f0098c`](https://github.com/rev3095/hamzzi_courthouse/commit/8f0098c) | 2026-12-03 05:52 | fix: F-016 리뉴얼 정리판이 다른 쟁점에 붙지 않게 — 쟁점 번호표로 맞춰 보기 |
 | [`67cd6c0`](https://github.com/rev3095/hamzzi_courthouse/commit/67cd6c0) | 2026-12-03 05:52 | docs: devlog에 공개 전 점검(PR 84)·리뉴얼 PR 81~83 반영 (세션 28개, 기록 566건) |
 | [`92c89fd`](https://github.com/rev3095/hamzzi_courthouse/commit/92c89fd) | 2026-12-03 05:46 | fix: F-016 F-003 재검토 반영 — 문서 글은 문서 기준 남용 검사(경고 없음), 증거만 붙인 요청 통과, 저장 검색 답의 분야·뜻 줄 다시 거르기, 처리방침 검색어 저장·체험 문구 |
 | [`d5fc412`](https://github.com/rev3095/hamzzi_courthouse/commit/d5fc412) | 2026-12-03 05:38 | feat: F-016 리뉴얼 화면을 문서 중심으로 — 편집기·받은 서류가 주 화면 |
 | [`49749a8`](https://github.com/rev3095/hamzzi_courthouse/commit/49749a8) | 2026-12-03 05:37 | test: F-007 보안 헤더가 화면·API 응답에 붙는지 E2E로 확인 |
+| [`fc7125a`](https://github.com/rev3095/hamzzi_courthouse/commit/fc7125a) | 2026-12-03 05:36 | wip: F-016 F-018 앱 화면 웹과 맞추기 · 앱 Google 로그인 넘겨주기 (DEC-035·049) |
 | [`5d0b700`](https://github.com/rev3095/hamzzi_courthouse/commit/5d0b700) | 2026-12-03 05:35 | fix: F-003 F-016 공개 전 점검 — 검색 답 가상 사례를 실제 판례와 다른 묶음으로, 저장한 검색 답도 다시 거르기, 처리방침·안내 문안에 비로그인 체험, 문서 글 꺼내기 크기·순환 상한 |
 | [`b1ca5c5`](https://github.com/rev3095/hamzzi_courthouse/commit/b1ca5c5) | 2026-12-03 05:32 | fix: F-016 DEC-077 비로그인 체험 — 모든 글에 남용 검사(확장자로 건너뛰지 않음), 차감에서 한도를 넘으면 결과를 내보내지 않음 |
 | [`137cf99`](https://github.com/rev3095/hamzzi_courthouse/commit/137cf99) | 2026-12-03 05:30 | fix: F-007 공개 전 보안 — 기본 보안 헤더, IPv6 /64 단위 IP 상한, 취약 하위 의존성 고친 판으로 |
@@ -1633,7 +1652,7 @@
 
 ## 문서 아카이브
 
-저장소의 md 문서 69개. 디자인 버전의 "문서" 탭에서 읽기 좋게 볼 수 있다.
+저장소의 md 문서 70개. 디자인 버전의 "문서" 탭에서 읽기 좋게 볼 수 있다.
 
 ### 보고서 (15)
 
@@ -1660,9 +1679,9 @@
 - [PRD — 햄찌법원 (Hamzzi Court): 열린 법률 아카이브 & AI 법률 길잡이](03_PRD_햄찌법원.md) — `docs/03_PRD_햄찌법원.md` · 수정 2026-10-19
 - [04. 추가로 작성할 것 · 생각하고 결정해야 할 것](04_추가_결정사항.md) — `docs/04_추가_결정사항.md` · 수정 2026-10-19
 - [05. 햄찌법원 브랜드 가이드 v0.1](05_브랜드_가이드.md) — `docs/05_브랜드_가이드.md` · 수정 2026-10-19
-- [07. Figma 연동 — 디자인 기준 파일과 코드 반영 절차](07_Figma_연동.md) — `docs/07_Figma_연동.md` · 수정 2026-11-27
-- [08. Google Play 배포 (Android 앱)](08_Google_Play_배포.md) — `docs/08_Google_Play_배포.md` · 수정 2026-11-20
-- [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-12-03
+- [07. Figma 연동 — 디자인 기준 파일과 코드 반영 절차](07_Figma_연동.md) — `docs/07_Figma_연동.md` · 수정 2026-12-03
+- [08. Google Play 배포 (Android 앱)](08_Google_Play_배포.md) — `docs/08_Google_Play_배포.md` · 수정 2026-12-03
+- [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-12-06
 - [햄찌법원 기술 설계 (ARCHITECTURE)](ARCHITECTURE.md) — `docs/ARCHITECTURE.md` · 수정 2026-11-25
 - [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-12-03
 - [햄찌법원 PRD](PRD.md) — `docs/PRD.md` · 수정 2026-12-03
@@ -1708,17 +1727,18 @@
 - [lib/renewal — 리뉴얼 화면(베타)의 순수 규칙](../lib/renewal/README.md) — `lib/renewal/README.md` · 수정 2026-12-03
 - [lib/search — 하이브리드 검색 (F-003, F-004, F-006)](../lib/search/README.md) — `lib/search/README.md` · 수정 2026-11-27
 - [lib/supabase — DB·인증 클라이언트](../lib/supabase/README.md) — `lib/supabase/README.md` · 수정 2026-10-21
-- [햄찌법원 앱 (Capacitor) 변경 기록](../mobile/CHANGELOG.md) — `mobile/CHANGELOG.md` · 수정 2026-11-20
+- [햄찌법원 앱 (Capacitor) 변경 기록](../mobile/CHANGELOG.md) — `mobile/CHANGELOG.md` · 수정 2026-12-03
 - [CapApp-SPM](../mobile/ios/App/CapApp-SPM/README.md) — `mobile/ios/App/CapApp-SPM/README.md` · 수정 2026-11-20
 - [햄찌법원 Android 앱 버전 기록](../twa/CHANGELOG.md) — `twa/CHANGELOG.md` · 수정 2026-11-17
 
-### Claude Code 지침 (7)
+### Claude Code 지침 (8)
 
 - [legal-reviewer.md](../.claude/agents/legal-reviewer.md) — `.claude/agents/legal-reviewer.md` · 수정 2026-11-25
 - [데이터 소스 추가](../.claude/skills/add-crawler/SKILL.md) — `.claude/skills/add-crawler/SKILL.md` · 수정 2026-10-19
 - [API 엔드포인트 추가](../.claude/skills/add-endpoint/SKILL.md) — `.claude/skills/add-endpoint/SKILL.md` · 수정 2026-10-19
 - [DB 마이그레이션 추가](../.claude/skills/add-migration/SKILL.md) — `.claude/skills/add-migration/SKILL.md` · 수정 2026-10-19
+- [Figma 댓글 피드백 → 코드 반영](../.claude/skills/figma-feedback/SKILL.md) — `.claude/skills/figma-feedback/SKILL.md` · 수정 2026-12-03
 - [Figma → 코드 반영](../.claude/skills/figma-sync/SKILL.md) — `.claude/skills/figma-sync/SKILL.md` · 수정 2026-10-22
 - [AGENTS.md](../AGENTS.md) — `AGENTS.md` · 수정 2026-10-19
-- [CLAUDE.md](../CLAUDE.md) — `CLAUDE.md` · 수정 2026-12-03
+- [CLAUDE.md](../CLAUDE.md) — `CLAUDE.md` · 수정 2026-12-06
 
