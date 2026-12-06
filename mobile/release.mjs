@@ -4,6 +4,8 @@
 //   pnpm app:bump patch "변경 내용"        버전 올리기 (patch|minor|major) + CHANGELOG.md 기록 + 네이티브 프로젝트에 반영
 //   pnpm app:sync                        화면 빌드(vite) → Android·iOS에 복사(cap sync) → 버전 다시 반영
 //   pnpm app:apk                         app:sync → Gradle로 디버그 APK + 서명 전 AAB → mobile/out/에 버전 이름 붙여 복사
+//   pnpm app:changed [기준]               마지막 앱 출시(app-v* 태그) 뒤 바뀐 파일 중 앱에 묶이는 것만 보여 준다
+//                                        → 하나라도 있으면 새 AAB가 필요하다. 없으면 웹 배포만으로 충분하다 (docs/08 3.4)
 //
 // 버전의 기준은 app-version.json 한 곳이다. versionCode는 Play·App Store에 한 번 올린 값을 다시 쓸 수 없어 내리지 않는다.
 // iOS 번들 ID는 Apple이 밑줄을 받지 않아 Android 패키지와 다르게 둔다 (IOS_BUNDLE_ID).
@@ -145,15 +147,72 @@ function apk() {
   );
   fs.mkdirSync(OUT, { recursive: true });
   const tag = `hamzzi-court-app-${v.versionName}-vc${v.versionCode}`;
+  // mobile/keystore.properties가 있으면 build.gradle이 업로드 키로 서명한다 (docs/08 3.2)
+  const signed = fs.existsSync(path.join(APP, "keystore.properties"));
   for (const [from, to] of [
     ["app/build/outputs/apk/debug/app-debug.apk", `${tag}-debug.apk`],
-    ["app/build/outputs/bundle/release/app-release.aab", `${tag}-unsigned.aab`],
+    [
+      "app/build/outputs/bundle/release/app-release.aab",
+      `${tag}-${signed ? "upload" : "unsigned"}.aab`,
+    ],
   ]) {
     fs.copyFileSync(path.join(android, from), path.join(OUT, to));
     console.log(`mobile/out/${to}`);
   }
   console.log(
-    `다음: 디버그 APK로 기기 확인 → AAB 서명 → Play 업로드 → git tag app-v${v.versionName}`,
+    signed
+      ? `다음: 디버그 APK로 기기 확인 → ${tag}-upload.aab를 Play 업로드 → git tag app-v${v.versionName}`
+      : `다음: 디버그 APK로 기기 확인 → AAB 서명(docs/08 3.2) → Play 업로드 → git tag app-v${v.versionName}`,
+  );
+}
+
+const git = (args) => {
+  const r = spawnSync("git", args, { cwd: ROOT, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : "";
+};
+
+/** 앱 안에 들어가는 파일이 바뀌었는지 본다. 기준: 인자 → 마지막 app-v* 태그 → app-version.json을 마지막으로 바꾼 커밋 */
+function changed(ref) {
+  const base =
+    ref ||
+    git(["describe", "--tags", "--abbrev=0", "--match", "app-v*"]) ||
+    git(["log", "-1", "--format=%H", "--", "mobile/app-version.json"]);
+  if (!base) throw new Error("비교할 기준을 찾지 못했어요. 예: pnpm app:changed origin/main~10");
+  const list = path.join(OUT, "bundled-files.json");
+  fs.mkdirSync(OUT, { recursive: true });
+  const tmp = path.join(OUT, "changed-build");
+  run(
+    "pnpm",
+    [
+      "exec",
+      "vite",
+      "build",
+      "--config",
+      "mobile/vite.config.ts",
+      "--outDir",
+      `"${tmp}"`,
+      "--logLevel",
+      "warn",
+    ],
+    ROOT,
+    { ...process.env, APP_BUNDLE_LIST: list },
+  );
+  fs.rmSync(tmp, { recursive: true, force: true });
+  const bundled = new Set(JSON.parse(fs.readFileSync(list, "utf8")));
+  // 화면 묶음 밖이지만 앱에 들어가는 것: 네이티브 프로젝트·Capacitor 설정·플러그인 목록·아이콘
+  const native = (f) =>
+    /^mobile\/(android|ios)\//.test(f) ||
+    ["mobile/capacitor.config.ts", "mobile/package.json", "mobile/index.html"].includes(f);
+  const diff = git(["diff", "--name-only", `${base}..HEAD`])
+    .split("\n")
+    .filter(Boolean);
+  const hits = diff.filter((f) => bundled.has(f) || native(f));
+  console.log(`기준: ${base} · 바뀐 파일 ${diff.length}개 중 앱에 들어가는 파일 ${hits.length}개`);
+  for (const f of hits) console.log(`  ${f}`);
+  console.log(
+    hits.length
+      ? "→ 새 앱 빌드가 필요해요: pnpm app:bump … → pnpm app:apk → Play 업로드 (docs/08 3.3)"
+      : "→ 앱 안 코드는 그대로예요. 웹 배포(main 푸시)만으로 앱의 온라인 기능에 반영돼요.",
   );
 }
 
@@ -163,11 +222,11 @@ try {
   else if (cmd === "apply") {
     apply();
     check();
-  }
-  else if (cmd === "bump") bump(args[0], args.slice(1).join(" "));
+  } else if (cmd === "bump") bump(args[0], args.slice(1).join(" "));
   else if (cmd === "sync") sync();
   else if (cmd === "apk") apk();
-  else throw new Error(`모르는 명령: ${cmd} (check | apply | bump | sync | apk)`);
+  else if (cmd === "changed") changed(args[0]);
+  else throw new Error(`모르는 명령: ${cmd} (check | apply | bump | sync | apk | changed)`);
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);
   process.exit(1);

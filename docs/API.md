@@ -67,6 +67,8 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 | DELETE `/me/inquiries/{id}` | user | 내 세션에서 빼기 (기록에 남기기만 끄고 질문·결과는 그대로) | DEC-073 |
 | GET `/me/profile` | user | 마이페이지 프로필: Google 로그인 때 인증 서비스가 받아 둔 이름·프로필 사진 주소(`{ name, avatarUrl }`, 없으면 null). 이메일은 싣지 않는다. 사진 주소는 googleusercontent.com의 https만. 새로 저장하지 않고 `no-store` | DEC-056 |
 | GET `/auth/callback` (API 밖, `app/auth/callback`) | 공개 | Google 로그인에서 돌아오는 주소. Supabase 코드를 세션 쿠키로 바꾸고 `next`(사이트 안 경로만, `safeNextPath`)로 보낸다. 실패하면 `/me?login=failed` | DEC-035 |
+| GET `/app-login?c=` · GET `/app-login/done?c=` (API 밖, `app/app-login`) | 공개 | 앱(Capacitor) Google 로그인의 바깥 브라우저 쪽. `c`(앱이 만든 challenge, base64url 43자)를 확인하고 Google 로그인 → `/auth/callback` → `done`이 이 브라우저 세션 토큰을 AES-256-GCM 덩어리로 잠가 `hamzzi://auth?t=`로 보낸다(만료 120초, 토큰 평문은 주소에 없음). 브라우저의 세션 쿠키는 지운다. 세션이 없거나 형식이 틀리면 `hamzzi://auth?error=1` | DEC-035 |
+| POST `/auth/app-session` · POST `/auth/app-logout` | 공개 | 앱 로그인 마무리·로그아웃 (아래 절) | DEC-035 |
 | POST `/admin/session` · DELETE `/admin/session` | 공개 | 관리자 모드 켜기(비밀번호)·끄기 | DEC-024 |
 | GET `/cases` | 공개 (질문 3회와 별개, DEC-017) | 판례 직접 검색 | F-003 |
 | GET `/cases/{id}` | 공개/user | 판례 상세 | F-003 AC3 |
@@ -156,6 +158,17 @@ POST `/inquiries` 본문의 `save?: boolean`(선택)이 참이고 요청자가 �
   ai: boolean }                // AI 답변이 켜져 있는지(DEC-036). false면 화면이 답변 모드 선택을 숨긴다
 ```
 비로그인 횟수는 `analyze` 성공 때 DB 함수 `consume_anon_question`이 올린다(세션 하루 `ANON_QUESTION_LIMIT`회 — 한국 시간 0시에 0부터 다시, 같은 IP 해시 24시간 `ANON_IP_DAILY_LIMIT`회, DATA_MODEL `anon_usage`). 관리자 모드는 차감·사전 검사를 하지 않는다. **예시 질문**(홈에 보이는 질문과 같은 문장, 공백·전각 차이 무시)은 저장된 분석을 재생하므로 `POST /inquiries`·`analyze` 모두 횟수를 보지 않고 차감도 하지 않는다(DEC-027) — 하루 횟수를 다 쓴 뒤에도 열 수 있다. 대신 같은 네트워크 1시간 30회까지(`429 RATE_LIMITED`, `reason: example_hourly`). 이어 묻기라도 문장이 예시와 같으면 맥락 없이 예시를 재생하고 세지 않는다. `POST /inquiries` 자체는 1시간 60회까지다(`INQUIRY_CREATE_RATE`, DEC-078 — 비로그인은 같은 네트워크, 로그인 사용자는 계정 기준. 익명 세션·초안 행을 만들기 전에 본다. 예시 질문·이어 묻기 포함, 관리자 모드 제외, 넘으면 `429 RATE_LIMITED` `reason: inquiry_create_hourly`).
+
+### POST `/auth/app-session` · POST `/auth/app-logout` (DEC-035, 앱)
+```ts
+// POST /auth/app-session req { t: string; verifier: string }
+//   t = /app-login/done이 hamzzi://auth로 넘긴 잠긴 덩어리(lib/auth/app-handoff.ts — 키는 SUPABASE_SERVICE_ROLE_KEY에서 HKDF로 파생)
+//   verifier = 앱이 로그인 시작 때 만든 32바이트 무작위 값(base64url). 서버가 sha256(verifier) === 덩어리 안 challenge를 확인한다
+// 200 { signedIn: true } — 세션은 이 응답의 Supabase 세션 쿠키(Set-Cookie)로만 준다. 토큰은 본문에 싣지 않는다(no-store)
+// 만료(120초)·변조·verifier 불일치·인증 서버 거절은 401 UNAUTHENTICATED · NEXT_PUBLIC_GOOGLE_LOGIN이 꺼져 있으면 404
+// POST /auth/app-logout → 이 기기 세션만 끝내고(signOut scope local) 세션 쿠키 삭제, 200 { signedIn: false }
+```
+덩어리는 DB에 저장하지 않는다. 120초 안에 같은 덩어리를 다시 쓸 수 있지만 verifier가 있어야 하므로 앱 자신만 가능하다. 본문·토큰은 로그에 남기지 않는다. 로그인 여부는 웹과 같이 `GET /me/quota`의 `anonymous === false`로 본다.
 
 ### POST·DELETE `/admin/session` (DEC-024)
 ```ts

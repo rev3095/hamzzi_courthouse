@@ -1,11 +1,11 @@
 // 기기 안 자료 (DEC-048·049): 검증된 예시 답변과, 그 예시가 근거로 쓴 법령 조문·판례 목록.
 // 인터넷이 없거나 서버에 닿지 않을 때 탐색·답변 화면이 이 자료로 동작한다. 판례 본문은 담지 않는다(목록·출처 주소만, DEC-007).
 import data from "@/lib/demo/examples.json";
-import type { DemoAnalysisResult } from "@/lib/citations/policy";
+import type { DemoExample } from "@/lib/demo/policy";
 import type { PostSummary } from "@/lib/community/policy";
 import { CATEGORIES, type CategoryKey } from "@/lib/procedure/categories";
 
-export type Example = { id: string; tags: string[]; question: string; result: DemoAnalysisResult };
+export type Example = DemoExample;
 export const EXAMPLES = (data as unknown as { examples: Example[] }).examples;
 export const exampleOf = (id: string) => EXAMPLES.find((e) => e.id === id) ?? null;
 

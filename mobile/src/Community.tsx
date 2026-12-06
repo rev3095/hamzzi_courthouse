@@ -58,9 +58,11 @@ function SeedStrip({ ctx }: { ctx: Ctx }) {
           로그인하고 글을 쓰면 씨앗 {SEEDS.post}개, 댓글은 {SEEDS.comment}개가 쌓여요. 씨앗은 활동
           기록이고 돈이나 할인으로 바꾸지 않아요.
         </p>
-        <Out href={`${WEB_URL}/me`} online={ctx.online} className="textlink">
-          웹에서 Google로 로그인
-        </Out>
+        {!ctx.signedIn && ctx.net === "live" && (
+          <button className="textbtn" onClick={ctx.login}>
+            Google로 로그인
+          </button>
+        )}
       </div>
     </section>
   );
