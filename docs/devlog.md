@@ -79,7 +79,7 @@
 ##### ↳ 공개 전 점검 (P10)
 
 - `20:00` **[확인] PR 86 충돌 확인·병합·배포 확인** — 사용자 지시로 PR 86(앱 1.2.0)을 최신 main과 시험 병합했다. PR 87과 CLAUDE.md·docs/API.md·mobile/src/App.tsx·mobile/src/api.ts를 함께 고쳤지만 글자 충돌은 없었고, 합친 결과에서 앱의 Pro Max 잠금(DEC-078)이 그대로 남은 것을 확인했다. 합친 결과로 typecheck·단위 테스트 2,478개·docs:check·eslint·빌드 통과 뒤 병합(13df49f). Vercel 운영 배포 완료 — 상태 점검 응답의 버전이 13df49f이고, 배포본에서 /app-login 화면과 /app-status.json(1.2.0)이 열리며 앱 로그인 마무리 경로가 잘못된 요청을 거절하는 것을 확인했다. 유료 호출과 실제 로그인은 하지 않았다. ([`13df49f`](https://github.com/rev3095/hamzzi_courthouse/commit/13df49f))
-- `20:05` **[구현] CLAUDE.md 보강 (/init 점검, PR 88)** — CLAUDE.md를 코드와 대조해 빠진 것을 더했다: 현재 단계(F-018·리뉴얼 화면), 개발 아카이브 만들기, E2E 무료 모드 조건, 폴더(lib/renewal 등), 횟수 상한 규칙, 앱 Google 로그인, worktree·Bash 도구 주의, main 병합은 운영 배포라는 점과 무료 배포 확인 방법, 공개 저장소에 고치지 않은 보안 문제를 자세히 쓰지 않기. 끝난 기간 예산 설명은 한 줄로 줄였다. 절대 규칙은 바꾸지 않았다. PR은 열어 두었다(병합 전). ([`67ddb02`](https://github.com/rev3095/hamzzi_courthouse/commit/67ddb02))
+- `20:05` **[구현] CLAUDE.md 보강 (/init 점검, PR 88)** — CLAUDE.md를 코드와 대조해 빠진 것을 더했다: 현재 단계(F-018·리뉴얼 화면), 개발 아카이브 만들기, E2E 무료 모드 조건, 폴더(lib/renewal 등), 횟수 상한 규칙, 앱 Google 로그인, worktree·Bash 도구 주의, main 병합은 운영 배포라는 점과 무료 배포 확인 방법, 공개 저장소에 고치지 않은 보안 문제를 자세히 쓰지 않기. 끝난 기간 예산 설명은 한 줄로 줄였다. 절대 규칙은 바꾸지 않았다. 2026-12-12 사용자 승인으로 병합했다(b7bc27d). ([`67ddb02`](https://github.com/rev3095/hamzzi_courthouse/commit/67ddb02), [`b7bc27d`](https://github.com/rev3095/hamzzi_courthouse/commit/b7bc27d))
 
 ### 2026-12-03 (목)
 
@@ -1319,10 +1319,12 @@
 
 ## 커밋 색인
 
-<details><summary>main 커밋 324개 (병합 제외)</summary>
+<details><summary>main 커밋 326개 (병합 제외)</summary>
 
 | 커밋 | 시각 | 제목 |
 |---|---|---|
+| [`878f860`](https://github.com/rev3095/hamzzi_courthouse/commit/878f860) | 2026-12-06 20:02 | docs: devlog에 PR 86 병합·배포 확인, CLAUDE.md 보강(PR 88) 반영 (기록 574건) |
+| [`67ddb02`](https://github.com/rev3095/hamzzi_courthouse/commit/67ddb02) | 2026-12-06 20:01 | docs: CLAUDE.md 보강 — 빠진 모듈·횟수 상한 규칙·앱 로그인·배포 확인·작업 폴더 주의 |
 | [`33c33fa`](https://github.com/rev3095/hamzzi_courthouse/commit/33c33fa) | 2026-12-03 20:25 | docs: Figma 현재 버전(2026-12-03) 요소 분할·컴포넌트화 + figma-feedback 스킬·프롬프트 템플릿 |
 | [`71d96b0`](https://github.com/rev3095/hamzzi_courthouse/commit/71d96b0) | 2026-12-03 20:25 | docs: devlog에 PR 85·87 병합·배포 확인(DEC-078) 반영 (기록 571건) |
 | [`6204192`](https://github.com/rev3095/hamzzi_courthouse/commit/6204192) | 2026-12-03 07:23 | feat: F-001 F-016 DEC-078 비용·횟수 상한 보강 — 주간 예산 실제 비용 차감, Pro Max 로그인 전용, 기업 조사·질문 초안 상한 |
