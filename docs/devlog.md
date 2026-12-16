@@ -1,6 +1,6 @@
 # devlog — 햄찌법원 개발 아카이브
 
-2026-10-18 ~ 2026-12-06 동안 세션 28개가 남긴 작업 기록 574건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
+2026-10-18 ~ 2026-12-16 동안 세션 28개가 남긴 작업 기록 576건을 날짜 → 세션 계층 순으로 모았다. 결정과 그 이유를 함께 적었고, 사용자 결정은 **[결정]**으로 표시했다.
 
 - 디자인 버전(검색·필터·세션 트리·커밋 색인): [`docs/devlog/index.html`](devlog/index.html) — 그림·데이터를 모두 담은 한 파일이라 이 파일만 내려받아 어느 PC에서나 브라우저로 열 수 있다(글꼴은 인터넷 연결 시 Google Fonts).
 - Claude Code 섹션(VS Code 세션의 답변 전문, 최신순): [`docs/devlog/claude-code.md`](devlog/claude-code.md) — `scripts/build_devlog_claude_code.py`로 만든다.
@@ -56,7 +56,7 @@
     기존 화면은 그대로 두고, 같은 서비스를 다른 화면 틀(리뉴얼 베타)로 고를 수 있게 뼈대를 만든 뒤 리뉴얼 설계·구현 세션을 시작한다. 세션 보고 기준.
     - **리뉴얼(베타) 화면 설계·구현** — Claude Desktop · 2026-12-03 · 기록 7건 · PR 79, 80, 81, 82, 83, 85  
       대화창 없이 민사·형사와 원고·피고를 고르면 사실관계·시간축·쟁점·대응·문서 작성으로 이어지는 리뉴얼 화면과 비로그인 체험(DEC-077), 예시 사건, 문서 중심 화면. 세션 보고·커밋 기준.
-  - **공개 전 점검 (P10)** — Claude Desktop · 2026-12-03 ~ 2026-12-06 · 기록 10건 · PR 84, 87, 88  
+  - **공개 전 점검 (P10)** — Claude Desktop · 2026-12-03 ~ 2026-12-16 · 기록 12건 · PR 84, 87, 88, 89  
     돈이 들지 않는 검사만으로 공개 전에 절대 규칙 전체·보안·무료 모드 E2E·모바일·배포 사이트를 점검하고, 고칠 수 있는 것은 고쳐 올린다. 점검에서 남은 비용·횟수 상한 항목은 사용자 결정 뒤 따로 올린다(DEC-078).
 - **VS Code 세션 (판례·법령 탐색·DeepSearch·라벨 평가·커뮤니티)** — VS Code · 2026-11-18 ~ 2026-11-20 · 기록 71건  
   VS Code에서 시작해 lexdiff 기능 범위의 판례·법령 탐색을 독자 구현하고, 문서 작성 검증, 답변 단계 선택, DeepSearch, 예시 답변 확대, 질문 해석 라벨링까지 이어 간 개발 세션.
@@ -70,6 +70,16 @@
 ---
 
 ## 날짜별 기록
+
+### 2026-12-16 (수)
+
+#### 메인 개발 (Legal tech 플랫폼 개발 계획)
+
+
+##### ↳ 공개 전 점검 (P10)
+
+- `14:55` **[확인] 최신 코드 로컬 구동·Haiku 실제 질문 1건 확인** — 사용자 승인으로 main 작업 폴더를 최신으로 맞추고 로컬 서버에서 Light(Haiku) 일반 질문 1건을 보냈다(한 질문 안에 질문 해석·답변 Haiku 두 번). 8.8초에 분석이 끝났고 AI 고지가 붙었으며, 확정 표현은 없었고, 답변 문단에 든 조문 3개가 모두 법제처에서 실존 확인됐다. 화면 콘솔 오류 없음. 결과 화면은 눈으로 보지 않았다. (F-001, F-005)
+- `15:40` **[수정] 문서의 오래된 횟수·금액을 코드 값에 맞춤 (PR 89)** — API·ARCHITECTURE·DATA_MODEL·PRD·lib/ai README에 남은 옛 숫자를 고쳤다: 비로그인 3회·로그인 10회 → 하루 10회·30회, 같은 IP 24시간 100회, 판독 1건 상한 $0.015, OQ-012 기업 조사 하루 5회, Pro Max 상한 $0.3·가중치 200·출력 8,000. 끝난 기간 예산 서술은 주간 예산으로. DEC 표·해결된 OQ·변경 이력은 그때 기록이라 그대로 뒀다. legal-reviewer: 막을 위반 없음, 지적 7곳 반영. 사용자 승인으로 병합(00539bb). ([`ebd5001`](https://github.com/rev3095/hamzzi_courthouse/commit/ebd5001), [`00539bb`](https://github.com/rev3095/hamzzi_courthouse/commit/00539bb), F-001)
 
 ### 2026-12-06 (일)
 
@@ -1319,10 +1329,12 @@
 
 ## 커밋 색인
 
-<details><summary>main 커밋 326개 (병합 제외)</summary>
+<details><summary>main 커밋 328개 (병합 제외)</summary>
 
 | 커밋 | 시각 | 제목 |
 |---|---|---|
+| [`ebd5001`](https://github.com/rev3095/hamzzi_courthouse/commit/ebd5001) | 2026-12-16 18:37 | docs: F-001 문서의 오래된 횟수·금액을 지금 코드 값에 맞춤 |
+| [`ea04e84`](https://github.com/rev3095/hamzzi_courthouse/commit/ea04e84) | 2026-12-12 20:24 | docs: devlog에 CLAUDE.md 보강(PR 88) 병합 반영 |
 | [`878f860`](https://github.com/rev3095/hamzzi_courthouse/commit/878f860) | 2026-12-06 20:02 | docs: devlog에 PR 86 병합·배포 확인, CLAUDE.md 보강(PR 88) 반영 (기록 574건) |
 | [`67ddb02`](https://github.com/rev3095/hamzzi_courthouse/commit/67ddb02) | 2026-12-06 20:01 | docs: CLAUDE.md 보강 — 빠진 모듈·횟수 상한 규칙·앱 로그인·배포 확인·작업 폴더 주의 |
 | [`33c33fa`](https://github.com/rev3095/hamzzi_courthouse/commit/33c33fa) | 2026-12-03 20:25 | docs: Figma 현재 버전(2026-12-03) 요소 분할·컴포넌트화 + figma-feedback 스킬·프롬프트 템플릿 |
@@ -1683,10 +1695,10 @@
 - [05. 햄찌법원 브랜드 가이드 v0.1](05_브랜드_가이드.md) — `docs/05_브랜드_가이드.md` · 수정 2026-10-19
 - [07. Figma 연동 — 디자인 기준 파일과 코드 반영 절차](07_Figma_연동.md) — `docs/07_Figma_연동.md` · 수정 2026-12-03
 - [08. Google Play 배포 (Android 앱)](08_Google_Play_배포.md) — `docs/08_Google_Play_배포.md` · 수정 2026-12-03
-- [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-12-06
-- [햄찌법원 기술 설계 (ARCHITECTURE)](ARCHITECTURE.md) — `docs/ARCHITECTURE.md` · 수정 2026-11-25
-- [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-12-03
-- [햄찌법원 PRD](PRD.md) — `docs/PRD.md` · 수정 2026-12-03
+- [햄찌법원 API 명세 (API)](API.md) — `docs/API.md` · 수정 2026-12-16
+- [햄찌법원 기술 설계 (ARCHITECTURE)](ARCHITECTURE.md) — `docs/ARCHITECTURE.md` · 수정 2026-12-16
+- [햄찌법원 데이터 모델 (DATA_MODEL)](DATA_MODEL.md) — `docs/DATA_MODEL.md` · 수정 2026-12-16
+- [햄찌법원 PRD](PRD.md) — `docs/PRD.md` · 수정 2026-12-16
 - [PRD 초안 검토·수정·검증 결과](PRD_review.md) — `docs/PRD_review.md` · 수정 2026-10-19
 
 ### 조사 (6)
@@ -1708,7 +1720,7 @@
 - [햄찌법원 수집기 (collector)](../collector/README.md) — `collector/README.md` · 수정 2026-10-19
 - [evals — AI 평가셋 (PRD 8.4)](../evals/README.md) — `evals/README.md` · 수정 2026-10-22
 - [복잡한 사연 예시 — 쪽별 답변·문서 작성 절차 (DEC-059, 2026-11-25)](../evals/examples-complex/README.md) — `evals/examples-complex/README.md` · 수정 2026-11-25
-- [lib/ai — AI 오케스트레이터 (F-002, F-006, F-008)](../lib/ai/README.md) — `lib/ai/README.md` · 수정 2026-12-03
+- [lib/ai — AI 오케스트레이터 (F-002, F-006, F-008)](../lib/ai/README.md) — `lib/ai/README.md` · 수정 2026-12-16
 - [lib/api — API 라우트 공통 (docs/API.md 2·3·6절)](../lib/api/README.md) — `lib/api/README.md` · 수정 2026-10-19
 - [lib/assistants — 분야별 비서 (F-018, DEC-057)](../lib/assistants/README.md) — `lib/assistants/README.md` · 수정 2026-12-03
 - [lib/business — 법인·사업자 공개 정보 조회 (F-015 AC4, DEC-052)](../lib/business/README.md) — `lib/business/README.md` · 수정 2026-11-24
