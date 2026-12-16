@@ -89,7 +89,7 @@ PK `(case_id, raw_ref)`, 인덱스 `(statute_id)`.
 |---|---|---|
 | id | uuid PK | |
 | user_id | uuid FK null | 로그인 사용자. 비로그인이면 null (DEC-005) |
-| anon_session_id | uuid null | 비로그인 질문(3회, DEC-010) 추적용 익명 세션(쿠키). 로그인 시 user_id로 이관 |
+| anon_session_id | uuid null | 비로그인 질문(하루 `ANON_QUESTION_LIMIT`회, DEC-010·024·055) 추적용 익명 세션(쿠키). 로그인 시 user_id로 이관 |
 | parent_inquiry_id | uuid FK null | **(데모)** 이어 묻기의 앞선 inquiry. 같은 소유자만, 분석 완료된 것만 (F-002 AC3, DEC-011) |
 | masked_text | text | 마스킹본 `[PII-M]` — 저장·LLM 전달되는 유일한 입력 텍스트. **원문 컬럼은 두지 않는다** (DEC-006) |
 | pii_findings | jsonb | `{ findings: [{type, count}], confirmedAt }` — 탐지 유형·개수와 사용자 마스킹 확인 시각만 (값 저장 금지) |
@@ -126,7 +126,7 @@ PK `(case_id, raw_ref)`, 인덱스 `(statute_id)`.
 | used_at | timestamptz | 분석 성공 시각 |
 
 인덱스: `(ip_hash, used_at desc)`, `(anon_session_id)`. append-only, 서버 전용(정책 없음).
-같은 `ip_hash`의 24시간 분석은 10회까지 — 쿠키 삭제 남용 방지용 느슨한 상한, 하루 3회 제한은 쿠키(세션) 기준 (PRD OQ-009, DEC-024).
+같은 `ip_hash`의 24시간 분석은 `ANON_IP_DAILY_LIMIT`(현재 100)회까지 — 쿠키 삭제 남용 방지용 느슨한 상한, 하루 `ANON_QUESTION_LIMIT`(현재 10)회 제한은 쿠키(세션) 기준 (PRD OQ-009, DEC-024·055).
 DB 함수 `consume_anon_question(session, ip_hash, 세션 상한, IP 상한, 기간)` → `ok`/`session_limit`/`ip_limit`/`unknown_session`: 세션 행 잠금 + IP 해시 advisory lock으로 원자적으로 확인·증가한다. `quota_day`가 오늘(Asia/Seoul)이 아니면 0부터 센다(DEC-024). service_role만 실행.
 
 DB 함수 `finish_demo_analysis(inquiry, anon_session|null, ip_hash, 상한…, response, outcome, model, …, citations jsonb)` **(데모, `20261021112604_finish_demo_analysis.sql`)**: inquiries 행 잠금 → 이미 `analyzed`면 `already_analyzed` → 비로그인이면 같은 트랜잭션에서 `consume_anon_question` → `analysis_results`·`result_citations` 저장 → `analyzed`. 같은 질문의 동시 요청은 한 번만 차감되고, 저장이 실패하면 차감도 되돌아간다. 반환 `{status: ok, resultId}` 또는 `already_analyzed`/`unknown_inquiry`/`not_owner`/`session_limit`/`ip_limit`/`unknown_session`. service_role만 실행.
@@ -203,7 +203,7 @@ DB 함수 `finish_demo_analysis(inquiry, anon_session|null, ip_hash, 상한…, 
 | window_start | timestamptz | 고정 창 시작 (`date_bin`) |
 | hits | int | |
 
-PK `(bucket, key_hash, window_start)`, 인덱스 `(window_start)`. 서버 전용(정책 없음). DB 함수 `hit_rate_limit(bucket, key, 상한, 기간)` → 한 번 세고 상한 안이면 true (행 단위 upsert로 원자적). 질문 3회(DEC-010)와 별개 (DEC-017 제안).
+PK `(bucket, key_hash, window_start)`, 인덱스 `(window_start)`. 서버 전용(정책 없음). DB 함수 `hit_rate_limit(bucket, key, 상한, 기간)` → 한 번 세고 상한 안이면 true (행 단위 upsert로 원자적). 질문 하루 횟수(DEC-010·024·055)와 별개 (DEC-017 제안).
 
 DB 함수 `hit_rate_limit_weighted(bucket, key, 상한, 기간, 가중치)`는 한 번에 여러 단위를 올린다 — 처음에는 주간 유료 예산을 단계별 금액으로 세려고 만들었고(DEC-036, 마이그레이션 `20261118143933`), DEC-078부터 주간 예산은 `reserve_ai_budget`·`settle_ai_budget`(마이그레이션 `20261118210000`)으로 실제 쓴 금액만 센다 — 이 함수는 그 밖의 사이트 전체 카운터(`tryGlobalQuota`)에 쓴다.
 

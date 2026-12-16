@@ -10,8 +10,8 @@
 |---|---|
 | 방식 | Supabase Auth 세션 토큰 (`Authorization: Bearer <token>` 또는 보안 쿠키) · 소셜 로그인(Google 등) (DEC-004, DEC-005) |
 | 역할 | `anon`(비로그인) · `user` · `lawyer`(F-010 승인 후) · `admin` |
-| 비로그인 | 익명 세션 쿠키 + IP 해시로 **하루 질문 10회**(이어 묻기 포함, DEC-055 — 이전 5회, `ANON_QUESTION_LIMIT`)까지 허용. 아래의 "3회"는 이 값으로 읽는다. 그다음 질문·추가 질문 답변·사실관계 수정은 `401 LOGIN_REQUIRED` (DEC-005, DEC-010, F-001 AC3) |
-| 레이트 리밋 | 분석: 비로그인 세션 3회 + IP 해시 24시간 10회(DEC-010). 판례·조문 검색: IP 해시 1시간 목록 60회·상세 120회(DEC-017 제안). 피드백·기록 삭제: IP 해시 1시간 30회. 초과 시 `429 RATE_LIMITED` (`details.reason`) |
+| 비로그인 | 익명 세션 쿠키 + IP 해시로 **하루 질문 10회**(이어 묻기 포함, DEC-055 — 이전 5회, `ANON_QUESTION_LIMIT`)까지 허용. 그다음 질문·추가 질문 답변·사실관계 수정은 `401 LOGIN_REQUIRED` (DEC-005, DEC-010, F-001 AC3) |
+| 레이트 리밋 | 분석: 비로그인 세션 하루 `ANON_QUESTION_LIMIT`(10)회 + IP 해시 24시간 `ANON_IP_DAILY_LIMIT`(100)회, 로그인 하루 `USER_QUESTION_LIMIT`(30)회(DEC-024·055). 질문 초안 만들기: 1시간 `INQUIRY_CREATE_RATE`(60)회(DEC-078). 판례·조문 검색: IP 해시 1시간 목록 60회·상세 120회(DEC-017 제안). 피드백·기록 삭제: IP 해시 1시간 30회. 초과 시 `429 RATE_LIMITED` (`details.reason`) |
 | 멱등성 | 생성 POST는 `Idempotency-Key` 헤더 지원 (제안, OQ-API-03) |
 
 ## 2. 공통 형식
@@ -32,7 +32,7 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 | 400 | `EMPTY_INPUT` | 공백 입력 | F-001 AC2 |
 | 400 | `VALIDATION_ERROR` | 필드 형식 오류 (`details.fields`) | — |
 | 401 | `UNAUTHENTICATED` | 토큰 없음·만료 | 13 |
-| 401 | `LOGIN_REQUIRED` | 비로그인 3회 사용 후 추가 요청 (`details.loginProviders`) | F-001 AC3, DEC-010 |
+| 401 | `LOGIN_REQUIRED` | 비로그인이 오늘 질문 횟수(`ANON_QUESTION_LIMIT`)를 다 쓴 뒤 추가 요청 (`details.loginProviders`) | F-001 AC3, DEC-010 |
 | 403 | `FORBIDDEN` | 역할·소유권 불일치 | 9.2 |
 | 403 | `FEATURE_GATED` | 게이트 미승인 (`details.featureKey`, `details.status`) | F-013 |
 | 403 | `LAWYER_NOT_VERIFIED` | 미승인 변호사 계정 | F-010 AC1 |
@@ -55,7 +55,7 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 ## 4. Phase 1 엔드포인트
 | 메서드 · 경로 | 인증 | 설명 | F-ID |
 |---|---|---|---|
-| POST `/inquiries` | anon(하루 `ANON_QUESTION_LIMIT`회 — 현재 5, DEC-031 · 관리자 모드 무제한)·user(Google 로그인 하루 `USER_QUESTION_LIMIT` 10회, DEC-035) | 문제 입력·이어 묻기, PII 탐지 | F-001, F-007 |
+| POST `/inquiries` | anon(하루 `ANON_QUESTION_LIMIT`회 — 현재 10, DEC-055 · 관리자 모드 무제한)·user(Google 로그인 하루 `USER_QUESTION_LIMIT` 30회, DEC-035·055) | 문제 입력·이어 묻기, PII 탐지 | F-001, F-007 |
 | POST `/inquiries/{id}/pii-confirmation` | 소유자(anon 포함) | 마스킹 확인·민감정보 동의 | F-007 |
 | POST `/inquiries/{id}/analyze` | 소유자(anon 포함) | 구조화 + 검색 + 근거 요약 | F-002~F-006 |
 | PATCH `/inquiries/{id}/facts` | user 소유자 | 사실관계 요약 수정 | F-002 AC1 |
@@ -70,7 +70,7 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
 | GET `/app-login?c=` · GET `/app-login/done?c=` (API 밖, `app/app-login`) | 공개 | 앱(Capacitor) Google 로그인의 바깥 브라우저 쪽. `c`(앱이 만든 challenge, base64url 43자)를 확인하고 Google 로그인 → `/auth/callback` → `done`이 이 브라우저 세션 토큰을 AES-256-GCM 덩어리로 잠가 `hamzzi://auth?t=`로 보낸다(만료 120초, 토큰 평문은 주소에 없음). 브라우저의 세션 쿠키는 지운다. 세션이 없거나 형식이 틀리면 `hamzzi://auth?error=1` | DEC-035 |
 | POST `/auth/app-session` · POST `/auth/app-logout` | 공개 | 앱 로그인 마무리·로그아웃 (아래 절) | DEC-035 |
 | POST `/admin/session` · DELETE `/admin/session` | 공개 | 관리자 모드 켜기(비밀번호)·끄기 | DEC-024 |
-| GET `/cases` | 공개 (질문 3회와 별개, DEC-017) | 판례 직접 검색 | F-003 |
+| GET `/cases` | 공개 (질문 하루 횟수와 별개, DEC-017) | 판례 직접 검색 | F-003 |
 | GET `/cases/{id}` | 공개/user | 판례 상세 | F-003 AC3 |
 | GET `/statutes/{id}` | 공개/user | 조문 + 시행일 + 그 날짜의 조문 | F-004, DEC-029 |
 | GET `/statutes/{id}/cases` | 공개 | 이 조문이 나오는 판례 | F-003, DEC-029 |
@@ -117,11 +117,11 @@ type Citation = { kind: "case" | "statute"; ref: CaseRef | StatuteRef; status: "
   maskedText: string;
   piiConfirmationRequired: boolean }   // PII가 탐지됐으면 true → pii-confirmation 후 분석
 ```
-에러: `EMPTY_INPUT`, `VALIDATION_ERROR`, `CONSENT_REQUIRED`(민감정보 가능성 + 동의 없음, `details.categories`: `health`/`criminal_record`), `LOGIN_REQUIRED`(익명 세션이 이미 3회 사용), `FORBIDDEN`·`INVALID_STATE`(`parentInquiryId`가 남의 것이거나 분석 전), `RATE_LIMITED`, `OFF_TOPIC`·`REPETITIVE_INPUT`·`DUPLICATE_QUESTION`(DEC-072 남용 막기 — analyze도 모델 전에 같은 검사를 한다).
+에러: `EMPTY_INPUT`, `VALIDATION_ERROR`, `CONSENT_REQUIRED`(민감정보 가능성 + 동의 없음, `details.categories`: `health`/`criminal_record`), `LOGIN_REQUIRED`(익명 세션이 오늘 `ANON_QUESTION_LIMIT`회를 다 씀), `FORBIDDEN`·`INVALID_STATE`(`parentInquiryId`가 남의 것이거나 분석 전), `RATE_LIMITED`, `OFF_TOPIC`·`REPETITIVE_INPUT`·`DUPLICATE_QUESTION`(DEC-072 남용 막기 — analyze도 모델 전에 같은 검사를 한다).
 민감정보(건강·범죄경력) 가능성이 있으면 **동의 전에는 저장하지 않는다**: `409 CONSENT_REQUIRED`를 받은 클라이언트가 동의 화면을 보여 준 뒤 같은 입력을 `sensitiveConsent: true`로 다시 보낸다 (DATA_MODEL `[PII-S]` "별도 동의 후 저장").
 원문은 PII 필터 처리 후 즉시 버리며 DB·응답·로그 어디에도 남기지 않는다 — 저장되는 것은 `maskedText`뿐 (DEC-006).
 비로그인 질문은 "가벼운 답변"으로 처리한다: 추가 질문 없이 질문마다 분석 한 번만 제공 (범위 상세는 OQ-API-08).
-데모에서는 비로그인도 로그인 사용자와 같은 분석을 3회까지 받는다(DEC-010, DEC-011). 질문 1회는 `analyze`가 성공했을 때 센다. 이어 묻기도 새 inquiry이므로 PII 점검과 횟수 계산을 똑같이 거친다.
+데모에서는 비로그인도 로그인 사용자와 같은 분석을 하루 `ANON_QUESTION_LIMIT`회까지 받는다(DEC-010·011·055). 질문 1회는 `analyze`가 성공했을 때 센다. 이어 묻기도 새 inquiry이므로 PII 점검과 횟수 계산을 똑같이 거친다.
 
 ### POST `/inquiries/{id}/pii-confirmation`
 ```ts
@@ -150,8 +150,8 @@ POST `/inquiries` 본문의 `save?: boolean`(선택)이 참이고 요청자가 �
 ```ts
 // 200 — 조회만 한다. 쿠키 없는 첫 방문자에게 익명 세션을 만들지 않는다
 { anonymous: boolean;          // 로그인 사용자면 false
-  used: number | null;         // 오늘(한국 시간) 사용 횟수 — 비로그인 0~ANON_QUESTION_LIMIT(현재 5), Google 로그인 0~10 (관리자 모드 null)
-  limit: number | null;        // 비로그인 ANON_QUESTION_LIMIT(DEC-010·024·031), Google 로그인 USER_QUESTION_LIMIT 10(DEC-035)
+  used: number | null;         // 오늘(한국 시간) 사용 횟수 — 비로그인 0~ANON_QUESTION_LIMIT(현재 10), Google 로그인 0~USER_QUESTION_LIMIT(현재 30) (관리자 모드 null)
+  limit: number | null;        // 비로그인 ANON_QUESTION_LIMIT(DEC-010·024·055), Google 로그인 USER_QUESTION_LIMIT(DEC-035·055)
   remaining: number | null;
   loginRequired: boolean;      // 오늘 한도를 다 쓴 비로그인 (로그인 사용자는 항상 false — 한도 소진은 remaining 0)
   admin: boolean;              // 관리자 모드(DEC-024) — 횟수 제한 없음
@@ -254,7 +254,7 @@ type DemoAnalysisResult = {
 - **무료 모드(기본, DEC-015)**: Claude를 부르지 않는다. 질문이 예시 질문과 같으면 `mode: "replay"`(저장된 검증 결과), 아니면 `mode: "search_only"`(법제처 조문·판례 목록, 답변 문단 없음). 저장·비로그인 차감은 유료 분석과 같다. 무료 모드는 `AI_MODE=free`이거나 API 키가 없거나 주간 예산을 넘었을 때다 — 그 밖에는 `tier`의 모델로 실제 분석을 한다(DEC-036).
 - 이어 묻기면 부모 inquiry 사슬의 최근 3개 질문·답변을 맥락으로만 쓰고, 근거는 다시 검색한다 (Pro 모드).
 - 상태: `draft`·`failed`(재시도)만 분석한다. 이미 `analyzed`면 `409 INVALID_STATE`(횟수 이중 차감 방지). 실패하면 `failed`로 바뀐다.
-- 비로그인은 모델을 부르기 전에 세션 3회(`401 LOGIN_REQUIRED`)·IP 해시 24시간 상한(`429 RATE_LIMITED`)을 미리 보고, 최종 차감은 결과 저장과 한 트랜잭션(DB `finish_demo_analysis`)에서 한다.
+- 비로그인은 모델을 부르기 전에 세션 하루 횟수(`401 LOGIN_REQUIRED`)·IP 해시 24시간 상한(`429 RATE_LIMITED`)을 미리 보고, 최종 차감은 결과 저장과 한 트랜잭션(DB `finish_demo_analysis`)에서 한다.
 - 스트림이 끊겨도 분석은 끝까지 저장되며, 결과는 `GET /inquiries/{id}/result`로 다시 볼 수 있다.
 - 스트림을 연 뒤의 오류는 `error { code, message, details?, requestId }` 이벤트로 보낸다(HTTP 상태는 200). 스트림 전 검사 오류는 일반 JSON 오류다. 함수 실행 한도 120초(`maxDuration`), 분석 예산 100초 (DEC-014, 목표 p95 ≤ 90초).
 - 출처가 그 요청의 자료에 없거나 `verify_citations`에서 실존이 확인되지 않은 문단은 응답에서 뺀다. 원문 구절만 다르면 `quote_mismatch`로 "확인 필요"를 표시한다(F-005 AC2).
@@ -344,9 +344,9 @@ q: string (필수, 공백이면 EMPTY_INPUT, 100자 이하); limit?: number (1~2
 → `200 { reading: { docTypes: string[]; summary: string; claims: string[]; parties: { role; side: "claimant" | "respondent" | "other"; kind: "business" | "agency" | "person"; name }[] } | null; piiFindings: { type; count }[]; sensitive: string[]; dropped: number; ai: { used: true } | { used: false; reason: "free_mode" | "budget" | "cost_cap" | "model_failed" | "unreadable" }; notice: "AI 생성 · 무료 법률 상담" | null }` (`cache-control: no-store`)
 - **동의**: 사진 전송(`consent.images`)과 민감정보 처리(`consent.sensitive`)를 따로 받는다. 하나라도 `true`가 아니면 `409 CONSENT_REQUIRED` + `details.kind` `casefile_images`·`sensitive_info` — 사진을 모델로 보내지 않는다.
 - **사진**: 서류 사진은 미리 가릴 수 없어 판독 호출(Haiku 비전 1회)에만 그대로 쓴다(절대 규칙 4의 예외) — 토큰 세기 호출에도 사진을 보내지 않고 장당 고정값으로 상한을 확인한다. 사진·판독 원문은 저장·로그하지 않는다. 사진 한 장 base64 820,000자, 전체 4,000,000자까지. 종류는 내용 앞부분으로 다시 확인한다. 넘으면 `400 VALIDATION_ERROR` + `details.reason` `too_many`·`too_large`·`media_type`·`encoding`(값은 싣지 않는다), 사진이 없으면 `400 EMPTY_INPUT`.
-- **PDF·문서 (2026-11-24 사용자 요청)**: PDF는 사진과 같은 동의 뒤 document 블록으로 그대로 보낸다(한 개 base64 1,200,000자, 쪽 수 합계 20쪽 — 넘으면 `too_large`·`too_many_pages`). 한글·워드·파워포인트·엑셀·텍스트 문서는 브라우저가 글만 꺼내 `texts`로 보내고(전체 20,000자, `name`은 확장자만 쓴다), 서버가 `scanInput`으로 가린 글만 모델에 보낸다. 사건 진행 `POST /matters/read`도 같은 본문을 받는다. 판독 1건 상한 $0.015(임시값, 실제 쓴 금액만 기간 예산에서 뺀다).
+- **PDF·문서 (2026-11-24 사용자 요청)**: PDF는 사진과 같은 동의 뒤 document 블록으로 그대로 보낸다(한 개 base64 1,200,000자, 쪽 수 합계 20쪽 — 넘으면 `too_large`·`too_many_pages`). 한글·워드·파워포인트·엑셀·텍스트 문서는 브라우저가 글만 꺼내 `texts`로 보내고(전체 20,000자, `name`은 확장자만 쓴다), 서버가 `scanInput`으로 가린 글만 모델에 보낸다. 사건 진행 `POST /matters/read`도 같은 본문을 받는다. 판독 1건 상한 $0.015(임시값, 실제 쓴 금액만 주간 예산에서 뺀다).
 - **응답**: `docTypes`는 정해진 목록(`DOC_TYPES`)의 값뿐이다. `summary`·`claims`는 가린 문장이다 — `scanInput`에 더해, 모델이 따로 적어 준 개인 이름 목록(응답에 싣지 않고 버린다)·서류 역할어 뒤의 이름 꼴·차량번호·생년월일·지번 주소를 가린다. 조문 번호·사건번호(지급명령·가사 등 사건부호 포함)가 든 문장과, 사건 개요에서 결과·유불리를 내다보는 문장은 빠지고 그 수가 `dropped`에 실린다(내용은 싣지 않는다). 서류의 주장을 옮긴 요구·주장 칸에는 판정 표현 검사를 걸지 않는다(단정 표현만). `parties`의 `name`은 표지(주식회사·법원 등)가 있는 상호·기관 이름만 있고 대표자·담당자 이름과 직함은 잘라 낸다. 개인(`person`)은 언제나 빈 문자열이다. `role`은 서류에 적힌 절차상 역할(발신인·수신인·원고·피고·피의자 등 정해진 값 — "피해자"·"가해자"는 없다), `side`는 서류에서의 자리이며 옳고 그름을 뜻하지 않는다.
-- **횟수·비용**: 하루 질문 횟수를 다 썼으면 `401 LOGIN_REQUIRED`(비로그인)·`429 RATE_LIMITED`(`reason: "user_daily"`)로 모델 전에 막는다. 차감은 하지 않는다 — 확인한 개요를 `POST /inquiries` → `/analyze`로 분석할 때 1회 센다. 같은 네트워크 1시간 10회(`reason: "casefile_hourly"`, 관리자 모드 제외). 1건 비용 상한 $0.005(임시값)와 전체 예산을 받고, 무료 모드·예산 초과·상한 초과·읽지 못함은 오류가 아니라 `ai.used: false`로 알린다.
+- **횟수·비용**: 하루 질문 횟수를 다 썼으면 `401 LOGIN_REQUIRED`(비로그인)·`429 RATE_LIMITED`(`reason: "user_daily"`)로 모델 전에 막는다. 차감은 하지 않는다 — 확인한 개요를 `POST /inquiries` → `/analyze`로 분석할 때 1회 센다. 같은 네트워크 1시간 10회(`reason: "casefile_hourly"`, 관리자 모드 제외). 1건 비용 상한 $0.015(`CASEFILE_READ_COST_CAP_USD`, 임시값)와 전체 예산을 받고, 무료 모드·예산 초과·상한 초과·읽지 못함은 오류가 아니라 `ai.used: false`로 알린다.
 - 판독 결과는 저장하지 않는다. 화면은 사용자가 확인·수정한 개요를 `POST /inquiries`(`sensitiveConsent: true`)로 보내고 `/analyze`에 `deep: true`를 붙인다. 당사자 목록은 브라우저(sessionStorage)에만 둔다.
 
 ### POST `/materials/read` (F-017, DEC-058)
@@ -375,7 +375,7 @@ q: string (필수, 공백이면 EMPTY_INPUT, 100자 이하); limit?: number (1~2
 - **기업 조사** `POST /matters/company` `{ name (2~60자), matterId, isBusiness?, urls? (공개 http(s) 주소 4개까지), pasted? (6,000자 이하), personNames?, consent? }` → `{ report: { overview, products[], business, items[], basics[], unknowns[] } | null, sources: { title, url }[], found: { title, url }[], unread: string[], official: { places, corps, blogs }, links, ai, notice, sourceNotice }`. Opus 5.5 + Claude 웹 검색(4회)·웹 가져오기(6회, 글 3,000토큰까지) 도구를 쓴다. `sources`는 도구가 실제로 읽은 페이지, `found`는 검색 결과에 나온 페이지, `unread`는 준 링크 가운데 읽지 못한 것(자동 접근을 막은 것으로 확인된 네이버 블로그는 도구에 넘기지 않고 바로 여기에 싣는다). 사람 이름 꼴의 이름은 `reason: "not_business"`, 상호·기관 표지가 없는데 `isBusiness: true`(사용자의 "회사·기관 이름" 확인)가 없으면 `reason: "confirm_business"`, 개인 계정 사이트 링크는 `reason: "personal_site"`로 거절한다. 모델이 이름을 사람으로 보고 거절하면 `ai: { used: false, reason: "person" }`(쓴 금액은 정산)이고, 같은 이름으로 찾은 `official`은 빈 목록, `links`는 `[]`로 돌려준다. 로마자 사람 이름 꼴("Jane Doe")은 확인이 있어도 `not_business`(회사는 Inc.·Ltd. 같은 표지를 붙여 적는다). 결과에는 공개 자료 속 대표자 이름이 `basics`의 "대표자: …" 한 항목에만 남을 수 있고, 그 밖의 항목에서 사람 이름이 보이는 문장은 서버가 뺀다(DEC-053). 사용자별 하루 횟수는 공식 API를 부르기 전에 본다 — 기업 조사는 계정마다 하루(24시간 창) 5회이고(`COMPANY_DAILY_RATE`, DEC-078, 넘으면 `429 RATE_LIMITED` `reason: matter_company_daily`, 관리자 모드 제외, 무료 모드에서는 세지 않는다) 사건 진행 AI 하루 횟수도 함께 센다. 공식 API(네이버 지역·블로그 검색, 금융위)는 상호·기관 표지가 있는 이름이면 먼저 찾아 검색 요약문을 모델에 함께 주고, 표지 없이 `isBusiness`로만 통과한 이름은 모델이 회사로 보고 조사를 마친 뒤에만 찾는다(무료 모드·예산 초과·거절이면 보내지 않고 `official`은 빈 목록, `links`는 `[]`). 붙여 넣은 글에 민감정보가 보이면 `consent: true` 없이는 `409`. 붙여 넣은 글과 검색 요약문은 위 쟁점 정리와 같은 이름 목록(`matterId`의 당사자 + `personNames`)으로 가린 뒤 보낸다. 사설·로컬 주소나 연락처가 섞인 이름은 `400`. 평가·전망 문장과 검증하지 않은 조문·사건번호가 든 문장은 결과에서 뺀다.
 - **자동 정리 (DEC-073)** `POST /matters/auto` `{ matterId }` → `{ auto: { field, gist, sig, at } | null, title, ai, notice }`. 저장된 사건 자료로 법 분야(고정 목록 `MATTER_FIELDS`)·한 줄 요약과, 이름을 비워 만든 사건(`data.titleAuto`)이면 제목을 Haiku 5.5 1회로 만든다 — 화면용 자동 생성은 단계 선택과 상관없이 언제나 Haiku(사용자 절대 규칙 2026-11-27). 자료 지문(`autoSig`: 서류·사실·당사자·쟁점·요구 수와 사건 요약)이 그대로면 `reason: "unchanged"`, 자료가 비었으면 `"empty"`, 가린 글에 민감정보가 보이면 동의 화면이 없는 자동 경로라 보내지 않고 `"sensitive"`. 모델에는 쟁점 정리와 같은 방식으로 이름·연락처를 가린 글만 보낸다. 하루 횟수는 다른 사건 AI 기능과 따로 로그인 사용자 하루 120회(`MATTER_AUTO_RATE`, 임시값)로 세고, 쓰기 횟수 제한(`WRITE_RATE`)·전체 예산·금액 상한(요약과 같은 $0.002)도 받는다. 모델이 실패했거나 쓸 결과가 없으면 그 지문을 `data.autoFailedSig`에 남겨 같은 자료로 다시 부르지 않는다. 제목·요약의 숫자가 보낸 자료에 없으면 버리고, 저장(`PUT`) 때 브라우저가 보낸 `auto` 요약도 같은 규칙으로 다시 거른다. 결과는 읽은 뒤 사건이 고쳐지지 않았을 때만 저장하고(`updated_at` 조건) 목록 순서를 바꾸지 않는다. 단정·판정·유불리 표현, 검증하지 않은 조문·사건번호, 가림 표시·개인정보 꼴이 든 제목·요약은 버린다. `POST /matters`에서 `title`을 비우면 제목 "새 사건"·`titleAuto: true`로 만든다. 목록 `GET /matters`의 항목에는 `field`·`gist`·`summary`·`stale`(다시 정리할 때)이 더 붙는다.
 - **요약** `POST /matters/summarize` `{ text (6,000자 이하), matterId, personNames?, consent? }` → `{ lines: string[], ai, notice }`. 이름 목록은 쟁점 정리와 같다. 민감정보로 보이는 글은 `consent: true` 없이는 `409`. 단정·판정 표현과 검증하지 않은 조문·사건번호가 든 줄은 뺀다.
-- **AI 사용량**: 네 AI 경로는 사용자별 하루 30회(`429 RATE_LIMITED`, `reason: "matter_ai_daily"`, 관리자 모드 제외)와 전체 예산을 받는다. 무료 모드·예산 초과·상한 초과·읽지 못함은 오류가 아니라 `ai: { used: false, reason }`으로 알린다. 호출별 상한(임시값): 서류 읽기 $0.008 · 요약 $0.002 · 쟁점 정리는 고른 단계의 DeepSearch 상한. 기업 조사는 건당 상한이 없고(예산에서 $1.5를 잡아 두고 웹 검색 요금을 포함한 실제 금액으로 정산, 넘으면 넘은 몫을 더 차감) 전체 예산만 받는다. 예상 밖 오류로 실제 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 정산한다.
+- **AI 사용량**: 네 AI 경로는 사용자별 하루 30회(`429 RATE_LIMITED`, `reason: "matter_ai_daily"`, 관리자 모드 제외)와 전체 예산을 받는다. 무료 모드·예산 초과·상한 초과·읽지 못함은 오류가 아니라 `ai: { used: false, reason }`으로 알린다. 호출별 상한(임시값): 서류 읽기 $0.015 · 요약 $0.002 · 쟁점 정리는 고른 단계의 DeepSearch 상한. 기업 조사는 건당 상한이 없고(예산에서 $1.5를 잡아 두고 웹 검색 요금을 포함한 실제 금액으로 정산, 넘으면 넘은 몫을 더 차감) 전체 예산만 받는다. 예상 밖 오류로 실제 금액을 모르면 잡아 둔 금액을 모두 쓴 것으로 정산한다.
 
 ### POST `/results/{id}/feedback`
 `req { helpful: boolean; comment?: string (500자 이하) }` → `204`. 결과 소유자만(비로그인은 같은 익명 세션) — 남의 결과 `403`, 없으면 `404`.
